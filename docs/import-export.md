@@ -18,6 +18,7 @@ no escaping, and so does a name like `'asiap\pawe'` in single quotes.
 
 ```toml
 path = "checks/baditemdepartment"
+uuid = "6f1d3c1e-58a4-5e3b-9a43-2b8c0e1f7a10"   # optional: which datamodule, whatever its path
 description = "Items with a DEPARTMENT dimension (webreports test 129)"
 tags = ["testrunner"]
 ttl_seconds = 900
@@ -69,7 +70,8 @@ recipients = ['asiap\pawe', 'masterdataau']
 
 | Key | Meaning |
 |---|---|
-| `path` | Required. Which datamodule this is: an existing one is updated, otherwise one is made (a new path must follow the [path rules](index.md#paths)). |
+| `path` | Required. Where the datamodule is: with no `uuid`, also which one it is (an existing one is updated, otherwise one is made). A new path must follow the [path rules](index.md#paths). |
+| `uuid` | Optional. Which datamodule this is, whatever its path: see [Matching](#matching). Export writes it. |
 | `description`, `script` | As in the datamodule's form. |
 | `tags` | Its [tags](index.md#the-pieces), all of them. A tag that does not exist yet is made. |
 | `ttl_seconds` | Seconds, or `"never"`. See [Freshness](freshness.md#ttl). |
@@ -80,7 +82,7 @@ recipients = ['asiap\pawe', 'masterdataau']
 | `[connections]` | Connections to bind, `local name = connection name`. The connection must exist, and the owners must be on its "May use" list. |
 | `[dependencies]` | Datamodules to depend on, `local name = path`. |
 | `[[schedule]]` | A rebuild schedule of the datamodule. |
-| `[[report]]` | A report: `name` and `body` are required. `macro` is used when the report is made and must match after that. |
+| `[[report]]` | A report: `name` and `body` are required. `macro` and `uuid` are used when the report is made (its links keep that uuid); `macro` must match after that. |
 | `[[report.arg]]` | An argument: `name`, `type`, `widget`, `required`, `default`, `constraint` (a SELECT), `description`. |
 | `[[report.schedule]]` | A run-and-mail schedule: `name`, `kind`, `fields`, `timezone`, `enabled`, `recipients`, `parameters`. |
 | `[[report.column]]` | How one result column is shown: `name` (required), `format` (an Excel format code), `align` (`auto`, `left`, `center`, `right`), `total` (`sum`, `avg`, `min`, `max`, `count`, `count_distinct`), `hidden`, `link` (a template such as `https://…?p={Item}`), `link_text`, `new_tab`. A key left out of one is its default. `column = []`: no column has settings. |
@@ -136,8 +138,9 @@ docker compose exec app strata-admin import --as 'asiap\pawe' /app/instance/impo
 
 The rules:
 
-- **Matching:** a datamodule by `path`, a report by `name` (ignoring case) within
-  its datamodule, and a schedule by `name` within its report.
+- **Matching:** a datamodule by `uuid`, then by `path` (see [Matching](#matching)), a
+  report by `name` (ignoring case) within its datamodule, and a schedule by `name`
+  within its report.
 - **The same checks as the forms.** A report must run on the datamodule's live data
   when there is any; a gate check's arguments need defaults; lists name people
   Gatekeeper knows; the owners must be able to read each dependency and use each
@@ -172,6 +175,27 @@ Options:
 
 Each line of output is one datamodule: `create`, `update` (with what changed),
 `unchanged`, or `REFUSED` with the reason. Notes follow on indented lines.
+
+## Matching
+
+A file with a `uuid` is about the datamodule with that uuid, wherever it is:
+
+- **Its path in the file differs:** the file's path wins, and the datamodule
+  **moves** there (`update checks/new: moves checks/old → checks/new`). A move is
+  refused when the new path breaks the path rules or another datamodule has it.
+  Moving is renaming: nothing moves on disk, and its reports' links and Excel links
+  keep working. So to rename datamodules in bulk, export them, edit the paths, and
+  import the files back.
+- **No datamodule has that uuid, but one has the file's path:** that one is updated
+  and keeps its own uuid; the output notes `file uuid ignored: … exists with uuid …`.
+- **Neither:** a new datamodule is made **with the file's uuid**, so a datamodule
+  deleted and imported again from its file (or from `_deleted/`) gets its old uuid
+  back.
+
+A file without `uuid` is matched by `path` alone. Two files with the same uuid in one
+import: the second is refused.
+
+A report's `uuid` is used only when the report is made; reports are matched by name.
 
 ## Exporting
 

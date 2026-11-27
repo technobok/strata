@@ -207,7 +207,7 @@ parent = "test/parent"
     parent = 'path = "test/parent"\nscript = "CREATE TABLE t AS SELECT 1 AS x"\n'
     would = _import(strata, child, parent, dry_run=True)
     assert [o.path for o in would] == ["test/parent", "test/child"]  # parents first
-    assert "made by an earlier file of this run" in would[1].notes[0]
+    assert "made or moved by an earlier file of this run" in would[1].notes[0]
     made = _import(strata, child, parent)
     assert [(o.path, o.action) for o in made] == [
         ("test/parent", "create"),
@@ -320,8 +320,23 @@ def test_export_imports_back_unchanged(
         text = definitions.export_datamodule(dm)
     assert "[dependencies]" in text and "p = 'test/parent'" in text
     assert "[[schedule]]" in text and "name = 'nightly'" in text
+    assert f"uuid = '{uuid}'" in text
     (again,) = _import(strata, text)
     assert (again.action, again.changes, again.notes) == ("unchanged", [], [])
+
+    # Deleted and imported again from its file: the same uuids, so the same links.
+    with strata.app.app_context():
+        from strata.models.report import Report
+
+        report_uuids = sorted(r.uuid for r in Report.get_for_datamodule(dm.id))
+    assert all(f"uuid = '{u}'" in text for u in report_uuids)
+    assert strata.client.post(f"/datamodules/{uuid}/delete").status_code == 302
+    (back,) = _import(strata, text)
+    assert back.action == "create" and back.datamodule_uuid == uuid
+    with strata.app.app_context():
+        dm = Datamodule.get_by_uuid(uuid)
+        assert dm is not None
+        assert sorted(r.uuid for r in Report.get_for_datamodule(dm.id)) == report_uuids
 
 
 # ---------------------------------------------------------------------------

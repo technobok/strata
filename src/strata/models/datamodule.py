@@ -150,9 +150,11 @@ class Datamodule:
         ttl_seconds: int | None = None,
         owners: list[str] | None = None,
         viewers: list[str] | None = None,
+        uuid: str | None = None,
     ) -> Datamodule:
+        """A new datamodule; ``uuid`` keeps a definition file's (else a new one)."""
         now = datetime.now(UTC).isoformat()
-        dm_uuid = str(uuid_lib.uuid4())
+        dm_uuid = uuid or str(uuid_lib.uuid4())
 
         with transaction() as cursor:
             cursor.execute(

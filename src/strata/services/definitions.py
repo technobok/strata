@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+import uuid as uuid_lib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -94,6 +95,7 @@ class ScheduleDef:
 class ReportDef:
     name: str
     body: str
+    uuid: str | None = None  # used when the report is made; it is matched by name
     macro: str | None = None
     description: str = ""
     check: str | None = None  # severity; None = a plain report
@@ -131,6 +133,7 @@ class DatamoduleDef:
 
     path: str
     source: str = ""
+    uuid: str | None = None  # matched first; then the path
     description: str | None = None
     script: str | None = None
     tags: list[str] | None = None
@@ -267,6 +270,7 @@ def parse(text: str, source: str = "") -> DatamoduleDef:
     defn = DatamoduleDef(
         path=path,
         source=source,
+        uuid=_uuid(top),
         description=top.text("description"),
         script=top.text("script"),
         tags=top.texts("tags"),
@@ -312,6 +316,7 @@ def parse(text: str, source: str = "") -> DatamoduleDef:
             ReportDef(
                 name=name,
                 body=t.text("body", required=True) or "",
+                uuid=_uuid(t),
                 macro=t.text("macro"),
                 description=t.text("description") or "",
                 check=t.text("check"),
@@ -327,6 +332,23 @@ def parse(text: str, source: str = "") -> DatamoduleDef:
         t.done()
     top.done()
     return defn
+
+
+def _uuid(t: _Table) -> str | None:
+    """A ``uuid`` key: a UUID written in lowercase with its dashes, as Strata shows it."""
+    value = t.text("uuid")
+    if value is None:
+        return None
+    try:
+        canonical = str(uuid_lib.UUID(value))
+    except ValueError:
+        canonical = None
+    if canonical != value:
+        raise DefinitionError(
+            f"{t.where}: 'uuid' must be a uuid in lowercase with its dashes, like "
+            f"'0f8fad5b-d9cb-469f-a165-70867728950e' ('{value}' was given)."
+        )
+    return value
 
 
 def _entries[T](t: _Table, key: str, read: Callable[[Any, str], T]) -> list[T] | None:
@@ -380,6 +402,7 @@ class Outcome:
     datamodule_uuid: str | None = None
     # Pruned reports' run files: removed once the file's changes are committed.
     files_to_remove: list[Path] = field(default_factory=list)
+    moved_from: str | None = None  # the path it had, when the file's path moved it
 
 
 class _RollBack(Exception):
@@ -419,8 +442,16 @@ def import_definitions(
 
     outcomes: list[Outcome] = []
     created_in_run: set[str] = set()
+    uuid_from: dict[str, str] = {}
     for defn in _ordered(defs):
         out = Outcome(defn.path, defn.source)
+        if defn.uuid is not None and defn.uuid in uuid_from:
+            out.action = "refused"
+            out.refused = f"its uuid is also in {uuid_from[defn.uuid]}"
+            outcomes.append(out)
+            continue
+        if defn.uuid is not None:
+            uuid_from[defn.uuid] = defn.source or defn.path
         try:
             with transaction():
                 _apply(defn, actor, prune, out, created_in_run if dry_run else set())
@@ -437,7 +468,7 @@ def import_definitions(
         except Exception as exc:  # noqa: BLE001 - one file's surprise must not stop the run
             out.action, out.refused = "refused", f"{type(exc).__name__}: {exc}"
             out.changes, out.notes = [], []
-        if out.action == "create":
+        if out.action == "create" or out.moved_from is not None:
             created_in_run.add(defn.path)
         outcomes.append(out)
     return outcomes
@@ -446,11 +477,13 @@ def import_definitions(
 def _apply(
     defn: DatamoduleDef, actor: str, prune: bool, out: Outcome, created_in_run: set[str]
 ) -> None:
-    dm = Datamodule.get_by_path(defn.path)
+    dm = _match(defn, out)
     script_changed = False
     if dm is None:
         dm = _create(defn, actor, out)
     else:
+        if dm.path != defn.path:
+            dm = _move(defn, dm, actor, out)
         script_changed = _update(defn, dm, actor, out)
     out.datamodule_uuid = dm.uuid
 
@@ -469,6 +502,30 @@ def _apply(
     _apply_reports(defn, dm, actor, prune, out, check_live=not script_changed)
     if out.action == "unchanged" and out.changes:
         out.action = "update"
+
+
+def _match(defn: DatamoduleDef, out: Outcome) -> Datamodule | None:
+    """The datamodule a file is about: by its uuid, else by its path. A uuid no
+    datamodule has, at a path one has, updates that one (its uuid stays)."""
+    if defn.uuid is not None and (by_uuid := Datamodule.get_by_uuid(defn.uuid)) is not None:
+        return by_uuid
+    by_path = Datamodule.get_by_path(defn.path)
+    if by_path is not None and defn.uuid is not None:
+        out.notes.append(f"file uuid ignored: {by_path.path} exists with uuid {by_path.uuid}")
+    return by_path
+
+
+def _move(defn: DatamoduleDef, dm: Datamodule, actor: str, out: Outcome) -> Datamodule:
+    """The file's path wins (user, 2026-11-27): the datamodule matched by uuid moves
+    to it, as a rename in the form would (storage is by uuid: nothing moves on disk)."""
+    if problem := authoring.path_problem(defn.path, dm):
+        raise AuthoringError(f"Cannot move {dm.path} to {defn.path}: {problem}")
+    dm.update(modified_by=actor, path=defn.path)
+    out.moved_from = dm.path
+    out.changes.append(f"moves {dm.path} → {defn.path}")
+    moved = Datamodule.get_by_id(dm.id)
+    assert moved is not None
+    return moved
 
 
 def _lists(defn: DatamoduleDef) -> None:
@@ -510,6 +567,7 @@ def _create(defn: DatamoduleDef, actor: str, out: Outcome) -> Datamodule:
         ttl_seconds=_ttl(defn.ttl_seconds),
         owners=defn.owners if defn.owners is not None else access.form_owners(None),
         viewers=defn.viewers if defn.viewers is not None else access.form_viewers(None),
+        uuid=defn.uuid,
     )
     # As the form does: its Excel link from the start, and an alert list.
     ApiKey.ensure_excel_link(dm.id, actor)
@@ -621,7 +679,7 @@ def _bind_dependencies(
         if parent is None:
             if path in created_in_run:
                 out.notes.append(
-                    f"dependency '{local_name}' on {path}: made by an earlier file of this run, "
+                    f"dependency '{local_name}' on {path}: made or moved by an earlier file of this run, "
                     "so not checked in a dry run"
                 )
                 continue
@@ -684,10 +742,17 @@ def _apply_reports(
             ),
         )
         where = f"Report '{rdef.name}'"
+        new_uuid = _report_uuid(rdef, report, out)
         if report is None or _report_differs(report, rdef, fields):
             try:
                 report = authoring.save_report(
-                    dm, report, fields, actor, macro_name=rdef.macro, check_live=check_live
+                    dm,
+                    report,
+                    fields,
+                    actor,
+                    macro_name=rdef.macro,
+                    check_live=check_live,
+                    uuid=new_uuid,
                 )
             except AuthoringError as exc:
                 raise AuthoringError(f"{where}: {exc}") from exc
@@ -705,6 +770,21 @@ def _apply_reports(
             if key not in listed:
                 out.files_to_remove += delete_service.delete_report_rows(report)
                 out.changes.append(f"report '{report.name}' removed")
+
+
+def _report_uuid(rdef: ReportDef, report: Report | None, out: Outcome) -> str | None:
+    """The uuid a new report gets from the file (None: a new one). A report is matched
+    by name, so a file's uuid on an existing report, or one another report has, is
+    noted and ignored."""
+    if rdef.uuid is None or (report is not None and report.uuid == rdef.uuid):
+        return None
+    holder = report or Report.get_by_uuid(rdef.uuid)
+    if holder is not None:
+        out.notes.append(
+            f"report '{rdef.name}': file uuid ignored ({holder.uuid} is report '{holder.name}')"
+        )
+        return None
+    return rdef.uuid
 
 
 def _report_differs(report: Report, rdef: ReportDef, fields: authoring.ReportFields) -> bool:
@@ -876,6 +956,7 @@ def export_datamodule(dm: Datamodule) -> str:
     """``dm`` as a definition file that imports back unchanged."""
     out = [f"# {dm.path}: a Strata definition file (strata-admin export / import)"]
     out.append(f"path = {_value(dm.path)}")
+    out.append(f"uuid = {_value(dm.uuid)}")
     if dm.description:
         out.append(f"description = {_value(dm.description)}")
     tags = [t.name for t in Tag.for_datamodule(dm.id)]
@@ -916,6 +997,7 @@ def export_datamodule(dm: Datamodule) -> str:
 
     for report in Report.get_for_datamodule(dm.id):
         out += ["", "[[report]]", f"name = {_value(report.name)}"]
+        out.append(f"uuid = {_value(report.uuid)}")
         out.append(f"macro = {_value(report.macro_name)}")
         if report.description:
             out.append(f"description = {_value(report.description)}")

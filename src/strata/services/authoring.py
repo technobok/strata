@@ -213,8 +213,10 @@ def save_report(
     actor: str,
     macro_name: str | None = None,
     check_live: bool = True,
+    uuid: str | None = None,
 ) -> Report:
     """Create (``report`` None) or update a report of ``dm``; raise AuthoringError.
+    A new report gets ``uuid`` when given (a definition file's).
 
     A new report's macro name is ``macro_name`` when given (it must be one
     report_service.macro_name_for would make), else made from its name; either way it
@@ -320,6 +322,7 @@ def save_report(
                 body_sql=fields.body_sql,
                 created_by=actor,
                 description=fields.description.strip(),
+                uuid=uuid,
             )
         else:
             existing.update(

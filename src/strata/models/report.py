@@ -133,9 +133,11 @@ class Report:
         created_by: str,
         kind: str = "query",
         description: str = "",
+        uuid: str | None = None,
     ) -> Report:
+        """A new report; ``uuid`` keeps a definition file's (else a new one)."""
         now = datetime.now(UTC).isoformat()
-        report_uuid = str(uuid_lib.uuid4())
+        report_uuid = uuid or str(uuid_lib.uuid4())
         with transaction() as cursor:
             cursor.execute(
                 "INSERT INTO report (uuid, datamodule_id, name, macro_name, kind, description, "
