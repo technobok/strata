@@ -25,7 +25,11 @@ log = logging.getLogger(__name__)
 # Query keys that are never args or filters. `version` pins a historical
 # datamodule version; `format` and `key` are accepted and ignored for now
 # (the URL extension is canonical; API keys are Phase 6).
-RESERVED_KEYS = frozenset({"sort", "page", "q", "format", "key", "version", "show"})
+# f_col, f_op, f_val, f_val2: the ＋ Filter menu's fields, turned into a filter's
+# own key before parsing (blueprints/reports.filter_menu).
+RESERVED_KEYS = frozenset(
+    {"sort", "page", "q", "format", "key", "version", "show", "f_col", "f_op", "f_val", "f_val2"}
+)
 
 PAGE_SIZE = 200
 

@@ -260,7 +260,7 @@ def test_the_totals_view_lists_one_row_per_group(strata: Strata) -> None:
     assert "<tr><th>Result</th><td>6 rows</td></tr>" in page  # the rows it totals
     assert _rows(page) == [AU_TOTAL, NZ_TOTAL, BLANK_TOTAL, GRAND]
     # each group's row loads its rows; the outer level's rows are the only ones
-    assert re.findall(r'data-rows="([^"]*)"', page) == [
+    assert re.findall(r'class="group-toggle" hx-get="([^"]*)"', page) == [
         f"/r/{rpt}.html?Company__eq=AU",
         f"/r/{rpt}.html?Company__eq=NZ",
         f"/r/{rpt}.html?Company__isnull=true",
@@ -290,7 +290,7 @@ def test_an_inner_levels_totals_view_keeps_the_outer_subtotals(strata: Strata) -
         ["Total", ""],
     ]
     # only the view's own level loads rows; the outer level hides them on the page
-    assert page.count("data-rows=") == 5
+    assert page.count('class="group-toggle" hx-get=') == 5
     assert f"/r/{rpt}.html?Company__eq=AU&amp;Branch__eq=North" in page
 
 
@@ -358,4 +358,4 @@ def test_the_rows_view_hides_a_group_client_side(strata: Strata) -> None:
     rpt = _setup(strata)
     page = _html(strata, rpt, "?sort=Item")
     assert page.count('class="group-toggle" aria-expanded="true"') == 3
-    assert "data-rows=" not in page
+    assert 'class="group-toggle" hx-get=' not in page

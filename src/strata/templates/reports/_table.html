@@ -7,13 +7,17 @@
 
 {% if ui and (result or ui.chips) %}
 <div class="table-controls">
+    {# Live: the table follows 500 ms after typing stops (each request is one read in
+       the audit); Enter searches at once. The box edits the last search fragment. #}
     <form method="get" action="{{ ui.search_action }}" class="search-form"
-          hx-get="{{ ui.search_action }}" hx-target="#report-container" hx-swap="innerHTML" hx-push-url="true">
+          hx-get="{{ ui.search_action }}" hx-target="#report-container" hx-swap="innerHTML" hx-push-url="true"
+          hx-trigger="input delay:500ms, search, submit" hx-sync="this:replace">
         {% for k, v in ui.search_hidden %}
         <input type="hidden" name="{{ k }}" value="{{ v }}">
         {% endfor %}
-        <input type="search" name="q" placeholder="Search all columns" aria-label="Search results">
+        <input type="search" name="q" id="report-search" value="{{ ui.search_value }}" placeholder="Search all columns" aria-label="Search results" autocomplete="off">
     </form>
+    {% include "reports/_filter_menu.html" %}
     {% if ui.chips %}
     <div class="filter-chips">
         {% for chip in ui.chips %}

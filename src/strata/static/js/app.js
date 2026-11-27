@@ -150,6 +150,35 @@ document.addEventListener('htmx:configRequest', function(event) {
     }
 });
 
+// The ＋ Filter menu (reports/_filter_menu.html): offer the comparisons that suit the
+// chosen column's kind, and the value boxes the comparison needs (between: two;
+// blank: none). The server checks again.
+(function() {
+    function fit(form) {
+        var column = form.querySelector('[data-filter-column]');
+        var op = form.querySelector('[data-filter-op]');
+        var picked = column.options[column.selectedIndex];
+        var kind = picked ? picked.dataset.kind : '';
+        Array.prototype.forEach.call(op.options, function(o) {
+            o.disabled = o.dataset.kinds.split(' ').indexOf(kind) < 0;
+        });
+        if (op.options[op.selectedIndex] && op.options[op.selectedIndex].disabled) {
+            var first = Array.prototype.find.call(op.options, function(o) { return !o.disabled; });
+            if (first) { op.value = first.value; }
+        }
+        form.querySelector('[data-value]').hidden = op.value === 'isnull';
+        form.querySelector('[data-between]').hidden = op.value !== 'between';
+    }
+    htmx.onLoad(function(elt) {
+        var forms = elt.matches && elt.matches('.filter-form') ? [elt] : elt.querySelectorAll('.filter-form');
+        forms.forEach(fit);
+    });
+    document.addEventListener('change', function(event) {
+        var form = event.target.closest && event.target.closest('.filter-form');
+        if (form) { fit(form); }
+    });
+})();
+
 // A [data-select-all] tick box ticks every row tick box of its form (Datamodules).
 document.addEventListener('change', function(event) {
     var all = event.target;
@@ -310,52 +339,30 @@ document.addEventListener('click', function (e) {
         setOpen(btn, !open);
     }
 
-    function loadRows(tr, btn) {
-        if (tr.dataset.loaded) {
-            document.querySelectorAll('tr[data-of="' + tr.dataset.loaded + '"]').forEach(function (r) { r.remove(); });
-            delete tr.dataset.loaded;
-            setOpen(btn, false);
-            return;
-        }
-        btn.disabled = true;
-        fetch(btn.dataset.rows, { headers: { 'HX-Request': 'true' } })
-            .then(function (r) { return r.text(); })
-            .then(function (html) {
-                var doc = new DOMParser().parseFromString(html, 'text/html');
-                var rows = doc.querySelectorAll('.results-container tbody tr:not(.subtotal):not(.total)');
-                var id = 'g' + Math.random().toString(36).slice(2);
-                var at = tr;
-                rows.forEach(function (r) {
-                    var copy = document.importNode(r, true);
-                    copy.dataset.of = id;
-                    copy.classList.add('group-rows');
-                    at.after(copy);
-                    at = copy;
-                });
-                var count = Number(btn.dataset.count || 0);
-                if (count > rows.length) {
-                    var more = document.createElement('tr');
-                    more.dataset.of = id;
-                    more.className = 'group-rows';
-                    var cell = document.createElement('td');
-                    cell.colSpan = tr.children.length;
-                    var link = document.createElement('a');
-                    link.href = btn.dataset.rows;
-                    link.textContent = 'All ' + count.toLocaleString() + ' rows';
-                    cell.appendChild(link);
-                    more.appendChild(cell);
-                    at.after(more);
-                }
-                tr.dataset.loaded = id;
-                setOpen(btn, true);
-            })
-            .finally(function () { btn.disabled = false; });
-    }
-
+    // Rows view: ▾ / ▸ hide and show the rows above, on this page (no request).
     document.addEventListener('click', function (e) {
         var btn = e.target.closest && e.target.closest('.group-toggle');
-        if (!btn) { return; }
+        if (!btn || btn.hasAttribute('hx-get')) { return; }
+        toggleBlock(btn.closest('tr'), btn);
+    });
+
+    // Totals view: ▸ is an htmx GET of the group's rows, put after its row
+    // (reports/_group_rows.html); ▾ removes them again without a request.
+    document.addEventListener('htmx:confirm', function (e) {
+        var btn = e.target;
+        if (!btn.classList || !btn.classList.contains('group-toggle') ||
+            btn.getAttribute('aria-expanded') !== 'true') { return; }
+        e.preventDefault();
         var tr = btn.closest('tr');
-        if (btn.dataset.rows) { loadRows(tr, btn); } else { toggleBlock(tr, btn); }
+        while (tr.nextElementSibling && tr.nextElementSibling.classList.contains('group-rows')) {
+            tr.nextElementSibling.remove();
+        }
+        setOpen(btn, false);
+    });
+    document.addEventListener('htmx:afterRequest', function (e) {
+        var btn = e.detail.elt;
+        if (btn.classList && btn.classList.contains('group-toggle') && e.detail.successful) {
+            setOpen(btn, true);
+        }
     });
 })();

@@ -79,6 +79,10 @@ with these names:
 | `show` | Totals view (above). |
 | `key` | An API key token (see [API keys and Excel](api-keys.md)). |
 | `format` | Accepted and ignored: the extension in the path sets the format. |
+| `f_col` | The **＋ Filter** menu's column. The page turns `f_col`, `f_op` and the values into the filter's own key (`region__eq=North`) and its address. |
+| `f_op` | The **＋ Filter** menu's comparison: `eq`, `ne`, `gt`, `lt`, `between`, `contains` or `isnull`. |
+| `f_val` | The **＋ Filter** menu's value. |
+| `f_val2` | The **＋ Filter** menu's second value, for `between`. |
 
 Any other key that is neither an argument nor a column is an error: HTTP 400 for
 the data formats, an inline message on the HTML page.

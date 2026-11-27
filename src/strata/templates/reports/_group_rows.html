@@ -1,0 +1,15 @@
+{# A group's rows for the totals view's ▸ (an htmx GET of the group's rows view with
+   X-Strata-Rows): its data rows on the first page, then a link to all of them. They
+   go after the group's row; ▾ removes them (app.js). #}
+{% from "reports/_cells.html" import data_cell %}
+{% if result and not result.error and result.view %}
+{% set rows = result.view.rows | selectattr('kind', 'equalto', 'data') | list %}
+{% for row in rows %}
+<tr class="group-rows">{% for cell in row.cells %}{{ data_cell(cell) }}{% endfor %}</tr>
+{% endfor %}
+{% if result.rows_matched > rows | length %}
+<tr class="group-rows"><td colspan="{{ result.view.columns | length }}"><a href="{{ here }}">All {{ '{:,}'.format(result.rows_matched) }} rows</a></td></tr>
+{% endif %}
+{% elif arg_error or (result and result.error) %}
+<tr class="group-rows"><td colspan="99" class="error-cell">{{ arg_error or result.error }}</td></tr>
+{% endif %}

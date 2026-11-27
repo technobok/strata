@@ -1,0 +1,4 @@
+{# A results cell (services/table_view.Cell): the grid and a group's loaded rows. #}
+{% macro data_cell(cell) -%}
+<td{% if cell.css_class %} class="{{ cell.css_class }}"{% endif %}{% if cell.css_style %} style="{{ cell.css_style }}"{% endif %}>{% if cell.href %}<a href="{{ cell.href }}"{% if cell.new_tab %} target="_blank" rel="noopener"{% endif %}>{{ cell.text }}</a>{% else %}{{ cell.text }}{% endif %}</td>
+{%- endmacro %}

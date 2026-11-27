@@ -1,0 +1,25 @@
+{# ＋ Filter (decision 8): a column, how to compare and the value(s); the server turns
+   them into the filter's own key (col__op=value, a chip) and its address. Without
+   JavaScript every comparison is offered and the server says when one does not fit. #}
+{% if filter_columns %}
+<details class="filter-menu">
+    <summary class="outline small" role="button">＋ Filter</summary>
+    <form method="get" action="{{ ui.search_action }}" class="filter-form"
+          hx-get="{{ ui.search_action }}" hx-target="#report-container" hx-swap="innerHTML">
+        {% for k, v in ui.filter_hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <label>Column
+            <select name="f_col" data-filter-column>
+                {% for name, kind in filter_columns %}<option value="{{ name }}" data-kind="{{ kind }}">{{ name }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Is
+            <select name="f_op" data-filter-op>
+                {% for op, label, kinds in filter_ops %}<option value="{{ op }}" data-kinds="{{ kinds | join(' ') }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label data-value>Value <input type="text" name="f_val" autocomplete="off"></label>
+        <label data-between>and <input type="text" name="f_val2" autocomplete="off"></label>
+        <button type="submit" class="small">Add filter</button>
+    </form>
+</details>
+{% endif %}

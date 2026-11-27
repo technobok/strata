@@ -126,7 +126,21 @@ list empty and is logged.
   defaults), and how many rows came back. A **saved run** (Run now, or a schedule)
   has the same table, with its values fixed: open **View current** to change them.
 - The table has sortable headers, a search box, filter chips and a pager. Every
-  change is kept in the URL, so a link reproduces the same view.
+  change is kept in the URL, so a link reproduces the same view, and only the
+  table and what describes it (the row count, the arguments) change: the page does
+  not reload.
+- **Search** follows as you type, half a second after you stop (Enter searches at
+  once). It looks for the text in every column you can show, ignoring case. The
+  box holds your search; a chip shows it too, and earlier searches you kept.
+- **＋ Filter** adds a filter without writing its address: pick a column, how to
+  compare (=, ≠, >, <, between, contains, blank; only those that suit the
+  column's type are offered) and the value. It becomes a chip like any other filter.
+- **Arguments:** changing one and pressing **Run** keeps your filters, search,
+  sort and totals view, and goes back to the first page.
+- **Build now** rebuilds the report's datamodule and brings you back to the same
+  view.
+- In a **totals view**, **▸** on a group shows its rows under it (up to a page of
+  them, then a link to all of them); **▾** hides them again.
 - Values show exactly as they are stored: decimals keep every place their type has
   (a `DECIMAL(38,20)` shows 20), with no rounding and no thousands separators; dates
   and times are ISO (`2026-11-25`, `14:30:00`, `2026-11-25 14:30:00`); booleans are

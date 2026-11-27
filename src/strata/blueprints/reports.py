@@ -15,10 +15,19 @@ lives in blueprints/datamodules.py.
 import logging
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import duckdb
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    flash,
+    g,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask import Response as FlaskResponse
 from werkzeug.exceptions import NotFound
 from werkzeug.wrappers import Response as WerkzeugResponse
@@ -96,10 +105,14 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
         return FlaskResponse("Only the report page takes a post.", status=405)
 
     # The person's saved view (services/views): html only, so never for a key.
-    pairs = list(request.args.items(multi=True))
+    pairs, added, filter_error = filter_menu(list(request.args.items(multi=True)))
     hx = bool(request.headers.get("HX-Request")) and not request.headers.get(
         "HX-History-Restore-Request"
     )
+    if added and not hx:  # ＋ Filter without JS: to the filter's own address
+        return redirect(_serve_url(report, "html", pairs))
+    # A group's rows for the totals view's ▸ (reports/_group_rows.html): not a view.
+    rows_only = hx and bool(request.headers.get("X-Strata-Rows"))
     live = "version" not in request.args
     state = views.load(report.id, g.user.username) if ext == "html" else None
     menu_open = False
@@ -172,11 +185,13 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
                 result = report_service.run_table(report, dm, arg_values, spec, version, layout)
                 read_audit.update(row_count=result.row_count)
             # Every change on the live page saves the view, even back to no filters.
-            if request.method == "GET" and live and (hx or views.view_pairs(pairs)):
+            saves = hx or views.view_pairs(pairs)
+            if request.method == "GET" and live and saves and not rows_only:
                 views.save_query(report.id, g.user.username, pairs)
                 state = state or views.load(report.id, g.user.username)
         except (ArgError, FilterError) as exc:
             arg_error = str(exc)
+    arg_error = filter_error or arg_error
 
     context = dict(
         report=report,
@@ -201,11 +216,74 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
             result, report, state, _serve_url(report, "html", pairs), menu_open
         ),
         reset_view=url_for("reports.reset_view", report_uuid=report.uuid) if state else None,
+        # The Arguments form keeps the view's other keys (it sets the arguments).
+        args_hidden=[
+            (k, v) for k, v in pairs if k not in arg_names and k not in ("page", "format", "key")
+        ],
+        here=_serve_url(report, "html", pairs),
+        filter_columns=_filter_columns(result, report),
+        filter_ops=FILTER_OPS,
     )
-    # HTMX swaps just the table fragment; history restores need the full page.
+    if rows_only:
+        return render_template("reports/_group_rows.html", **context)
+    # HTMX swaps the live part (reports/_live.html); history restores need the page.
     if hx:
-        return render_template("reports/_table.html", **context)
+        resp = make_response(render_template("reports/_live.html", **context))
+        if added:  # the address the ＋ Filter menu's filter now has
+            resp.headers["HX-Push-Url"] = _serve_url(report, "html", pairs)
+        return resp
     return render_template("reports/view.html", **context)
+
+
+# The ＋ Filter menu's operators (decision 8), as query-string ops, and the column
+# kinds (cell_format.kind) each suits; "blank" is isnull.
+_ORDERED = ("integer", "decimal", "float", "date", "timestamp", "time", "interval")
+_ANY = (*_ORDERED, "text", "boolean", "other")
+FILTER_OPS = (
+    ("eq", "=", _ANY),
+    ("ne", "≠", _ANY),
+    ("gt", ">", _ORDERED),
+    ("lt", "<", _ORDERED),
+    ("between", "between", _ORDERED),
+    ("contains", "contains", ("text",)),
+    ("isnull", "blank", _ANY),
+)
+FILTER_KEYS = ("f_col", "f_op", "f_val", "f_val2")
+
+
+def filter_menu(
+    pairs: list[tuple[str, str]],
+) -> tuple[list[tuple[str, str]], bool, str | None]:
+    """Turn the ＋ Filter menu's fields (``f_col``, ``f_op``, ``f_val``, ``f_val2``)
+    into the filter's own key (``col__op=value``): (pairs, added, problem)."""
+    form = dict(p for p in pairs if p[0] in FILTER_KEYS)
+    if not form:
+        return pairs, False, None
+    rest = [p for p in pairs if p[0] not in FILTER_KEYS]
+    col, op = form.get("f_col", "").strip(), form.get("f_op", "")
+    value, value2 = form.get("f_val", ""), form.get("f_val2", "")
+    if not col or op not in {o for o, _, _ in FILTER_OPS}:
+        return rest, False, "＋ Filter: pick a column and how to compare it."
+    if op == "isnull":
+        value = "true"
+    elif op == "between":
+        if value == "" or value2 == "":
+            return rest, False, "＋ Filter: between needs a value at each end."
+        value = f"{value},{value2}"
+    elif value == "":
+        return rest, False, "＋ Filter: type the value to compare with."
+    return [*rest, (f"{col}__{op}", value)], True, None
+
+
+def _filter_columns(result: TableResult | None, report: Report) -> list[tuple[str, str]]:
+    """(name, kind) of each column the ＋ Filter menu offers: those a viewer can show."""
+    if result is None or result.error or not result.columns:
+        return []
+    from strata.services import cell_format
+
+    look = presentation.of(report)
+    kinds = dict(zip(result.columns, result.types, strict=False))
+    return [(n, cell_format.kind(kinds.get(n, ""))) for n in look.showable(result.columns)]
 
 
 def save_columns(report: Report) -> None:
@@ -515,18 +593,29 @@ def build_now(report_uuid: str) -> WerkzeugResponse:
         forbid(NOT_A_VIEWER)
     if dm.access_lock:
         forbid(f"{access.LOCKED} Its owners rebuild it from its page once it is fixed.")
+    back = same_page(request.form.get("next", ""), report)
     try:
         job = build_queue.request_build(dm, f"manual:{g.user.username}", force=True)
     except datamodule_service.NothingToBuild as exc:
         flash(str(exc), "error")
-        return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
+        return redirect(back)
     if job.status == "done":
         flash("Build finished.", "success")
     elif job.status == "failed":
         flash(f"Build failed: {job.error}", "error")
     else:
         flash("Build queued; the worker will run it.", "success")
-    return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
+    return redirect(back)
+
+
+def same_page(next_url: str, report: Report) -> str:
+    """``next_url`` when it is this report's page on this site (any query), else the
+    report's bare page: a posted ``next`` never sends anyone elsewhere."""
+    page = url_for("reports.serve", report_uuid=report.uuid, ext="html")
+    parts = urlsplit(next_url)
+    if parts.scheme or parts.netloc or parts.path != page or "\\" in next_url:
+        return page
+    return f"{page}?{parts.query}" if parts.query else page
 
 
 def _drop_first(pairs: list[tuple[str, str]], target: tuple[str, str]) -> list[tuple[str, str]]:
@@ -574,9 +663,14 @@ def build_ui(
             }
         )
 
+    # The search box edits the last search fragment (live, 500 ms after typing):
+    # the earlier ones stay as chips and hidden inputs.
+    last_q = spec.q[-1] if spec.q else ""
     ui: dict[str, Any] = {
         "search_action": url("html", []),
-        "search_hidden": keep,
+        "search_hidden": _drop_first(keep, ("q", last_q)) if last_q else keep,
+        "search_value": last_q,
+        "filter_hidden": keep,  # the ＋ Filter menu adds to the whole view
         "chips": chips,
         "exports": [
             (fmt, url(fmt, [(k, v) for k, v in keep if k != "show"]))
