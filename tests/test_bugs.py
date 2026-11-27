@@ -85,3 +85,20 @@ def test_upload_size_is_limited(strata: Strata) -> None:
         content_type="multipart/form-data",
     )
     assert resp.status_code == 413
+
+
+def test_a_browser_save_of_an_unchanged_script_changes_nothing(strata: Strata) -> None:
+    """A browser posts a textarea's lines with CRLF: saving the page without touching
+    an LF script (one imported, say) must not mark its data stale."""
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    dm = strata.datamodule(dm_uuid)
+    assert "\r" not in dm.build_script
+    resp = strata.client.post(
+        f"/datamodules/{dm_uuid}/edit",
+        data={"path": dm.path, "build_script": dm.build_script.replace("\n", "\r\n")},
+    )
+    assert resp.status_code == 302
+    assert ("success", "Datamodule saved.") in strata.flashes()
+    saved = strata.datamodule(dm_uuid)
+    assert saved.build_script == dm.build_script and saved.valid_until is None

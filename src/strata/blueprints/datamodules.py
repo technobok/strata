@@ -251,6 +251,13 @@ def _path_race_error(exc: apsw.ConstraintError, path: str) -> str:
     return authoring.path_taken(path, path)
 
 
+def _posted_sql(name: str) -> str:
+    """A posted script or report body with LF line ends: a browser sends a textarea's
+    lines with CRLF, so the script saved by import (LF) would seem changed (and its
+    data stale) the first time the page was saved."""
+    return request.form.get(name, "").replace("\r\n", "\n")
+
+
 @bp.route("/new", methods=["GET", "POST"])
 @writer_required
 def new() -> str | Response:
@@ -258,7 +265,7 @@ def new() -> str | Response:
     if request.method == "POST":
         path = request.form.get("path", "").strip()
         description = request.form.get("description", "").strip()
-        build_script = request.form.get("build_script", "")
+        build_script = _posted_sql("build_script")
         ttl, ttl_error = _parse_ttl(request.form.get("ttl_seconds", ""))
         tag_ids, tags_error = _parse_tags()
         lists, access_error = _parse_access()
@@ -319,7 +326,7 @@ def edit(uuid: str) -> str | Response:
     if request.method == "POST":
         path = request.form.get("path", "").strip()
         description = request.form.get("description", "").strip()
-        build_script = request.form.get("build_script", "")
+        build_script = _posted_sql("build_script")
         ttl, ttl_error = _parse_ttl(request.form.get("ttl_seconds", ""))
         retention_kind, retention_count, retention_age, retention_error = _parse_retention()
         build_queue_name = request.form.get("build_queue", "").strip() or None
@@ -903,7 +910,7 @@ def _save_report(dm: Datamodule, report: Report | None) -> str | None:
     fields = authoring.ReportFields(
         name=request.form.get("name", ""),
         description=request.form.get("description", ""),
-        body_sql=request.form.get("body_sql", ""),
+        body_sql=_posted_sql("body_sql"),
         args=args,
         severity=request.form.get("severity", "warning") if is_check else None,
         gate=is_check and request.form.get("gate") == "on",
