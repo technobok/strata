@@ -134,5 +134,32 @@ list empty and is logged.
   A report's own settings change how it looks: see [Formatting reports](formatting.md).
 - The export links download the same rows as Parquet, CSV, JSON or XLSX.
 
+## Your view
+
+Strata remembers **your view** of each report, for you alone:
+
+- **Arguments, filters, search, sort and totals view.** Every change you make on the
+  report's page is kept. When you next open the report's plain address (from the
+  home page, a list or a bookmark without a `?`), you come back to it, and the
+  address and the filter chips show what it holds. Removing the last chip keeps "no
+  filters". The page number is not kept.
+- **Columns.** The **Columns** button lists every column you can show, in your
+  order. Tick or untick one to show or hide it; an *optional* column is one the
+  report hides until you show it. Drag a line by its handle **⠿**, or use **↑** and
+  **↓**, to move a column; you can also drag a column's heading in the table (a
+  click on a heading still sorts). At least one column stays shown. **Reset
+  columns** goes back to the report's own columns and order.
+- **Reset view** forgets all of it: you are back to the report's own view.
+
+Your column layout also applies to the report's saved runs; their rows and
+arguments stay as they were saved. Downloads, Excel links and mail always have the
+report's own columns in its order (downloads and Excel links every column, mail the
+ones that always show), whatever your view. A report page pinned to an old version
+(`?version=`) keeps nothing.
+
+When the report changes, your view follows: a column the report gains takes its
+place after the column before it, and an optional one stays hidden until you show
+it; a column the report loses goes from your view.
+
 See [Report URLs](urls.md) for everything a URL can carry, and
 [API keys and Excel](api-keys.md) for refreshing a report from Excel.

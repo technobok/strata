@@ -113,7 +113,9 @@ def _typed_report(strata: Strata) -> str:
 def _header_classes(page: str) -> dict[str, str]:
     return {
         name: cls
-        for cls, name in re.findall(r'<th class="([^"]*)"><a\s[^>]*>([^<]+)</a></th>', page)
+        for cls, name in re.findall(
+            r'<th data-column="[^"]*" class="([^"]*)"><a\s[^>]*>([^<]+)</a></th>', page
+        )
     }
 
 

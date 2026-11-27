@@ -557,6 +557,85 @@ table.reads td code {
     vertical-align: top;
 }
 
+/* Above a report's table: Show (totals views), the Columns menu, Reset view. */
+.view-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+}
+.view-controls .show-control {
+    margin: 0;
+}
+.reset-view {
+    margin: 0;
+}
+
+/* The Columns menu: a panel under its button, one line per column. */
+.columns-menu {
+    position: relative;
+    margin: 0;
+}
+.columns-menu > summary {
+    margin: 0;
+}
+.columns-menu .columns-form {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    top: calc(100% + 0.25rem);
+    width: max-content;
+    min-width: 16rem;
+    max-width: min(92vw, 28rem);
+    max-height: 70vh;
+    overflow: auto;
+    padding: 0.5rem 0.75rem;
+    background: var(--pico-background-color);
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: var(--pico-border-radius);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+}
+.columns-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0.5rem;
+}
+.columns-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+    margin: 0;
+    list-style: none;
+}
+.columns-list label {
+    flex: 1;
+    margin: 0;
+}
+.columns-list .drag-handle {
+    cursor: grab;
+    color: var(--pico-muted-color);
+    user-select: none;
+}
+.columns-list .move {
+    display: flex;
+    gap: 0.25rem;
+}
+.columns-list .move button {
+    padding: 0.1rem 0.45rem;
+    margin: 0;
+}
+.columns-list .sortable-ghost {
+    opacity: 0.4;
+}
+tr.movable-headers th {
+    cursor: grab;
+}
+tr.movable-headers th.sortable-ghost {
+    opacity: 0.4;
+}
+
 /* A note that stays (not .flash): nothing to build, a path to rename. */
 .notice {
     padding: 0.5rem 1rem;

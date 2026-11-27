@@ -4,14 +4,14 @@
 <div class="results-container">
     <table>
         <thead>
-            <tr>
+            <tr{% if sortable and columns_menu %} class="movable-headers" title="Drag a heading to move its column"{% endif %}>
                 {% for col in result.view.columns %}
                 {% if sortable and col.name in ui.sort_urls %}
-                <th class="align-{{ col.align }}{% if ui.sort_state.get(col.name) %} sort-{{ ui.sort_state[col.name] }}{% endif %}"><a
+                <th data-column="{{ col.name }}" class="align-{{ col.align }}{% if ui.sort_state.get(col.name) %} sort-{{ ui.sort_state[col.name] }}{% endif %}"><a
                     href="{{ ui.sort_urls[col.name] }}" hx-get="{{ ui.sort_urls[col.name] }}"
                     hx-target="#report-container" hx-swap="innerHTML" hx-push-url="true">{{ col.name }}</a></th>
                 {% else %}
-                <th class="align-{{ col.align }}">{{ col.name }}</th>
+                <th data-column="{{ col.name }}" class="align-{{ col.align }}">{{ col.name }}</th>
                 {% endif %}
                 {% endfor %}
             </tr>

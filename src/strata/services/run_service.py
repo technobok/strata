@@ -42,6 +42,7 @@ from strata.services import (
     table_view,
 )
 from strata.services.report_service import ArgError, TableResult
+from strata.services.views import Columns
 
 log = logging.getLogger(__name__)
 
@@ -203,17 +204,29 @@ def _snapshot_query(
 
 
 def snapshot_table(
-    run: ReportRun, dm_uuid: str, spec: query_filter.QuerySpec, report: Report
+    run: ReportRun,
+    dm_uuid: str,
+    spec: query_filter.QuerySpec,
+    report: Report,
+    layout: Columns | None = None,
 ) -> TableResult:
     """One page of the run's saved rows (filters, search and sort as on a report),
     shown with the report's CURRENT settings: a run keeps its rows, not its look (user
-    decision 2026-11-25); settings for columns the run lacks are skipped."""
+    decision 2026-11-25); settings for columns the run lacks are skipped. ``layout``:
+    the person's column layout of the report."""
     try:
         conn, final_sql, columns = _snapshot_query(run, dm_uuid)
     except (FileNotFoundError, duckdb.Error) as exc:
         return TableResult(error=str(exc))
     return report_service.page_of(
-        conn, final_sql, [], columns, spec, presentation.of(report), table_view.Links.here()
+        conn,
+        final_sql,
+        [],
+        columns,
+        spec,
+        presentation.of(report),
+        table_view.Links.here(),
+        layout,
     )
 
 

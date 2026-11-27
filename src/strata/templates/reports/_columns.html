@@ -1,0 +1,37 @@
+{# The Columns menu (services/views): every column a viewer can show, in the person's
+   order. Dragging a line (or a table header) posts on SortableJS's `end`, a tick on
+   `change`, the ↑/↓ and Reset buttons on submit: one form, saved for this person and
+   answered with the table and this menu (htmx). Without JS it is a plain form. The
+   only shown column cannot be hidden (its tick box is disabled and sent hidden). #}
+{% if columns_menu %}
+<details class="columns-menu"{% if columns_menu.open %} open{% endif %}>
+    <summary class="outline small" role="button">Columns</summary>
+    <form method="post" action="{{ columns_menu.action }}" class="columns-form"
+          hx-post="{{ columns_menu.action }}" hx-trigger="end, change, submit"
+          hx-target="#report-container" hx-swap="innerHTML">
+        {{ csrf_field() }}
+        {% for name in columns_menu.report_order %}<input type="hidden" name="report_order" value="{{ name }}">{% endfor %}
+        <ol class="columns-list">
+            {% for line in columns_menu.lines %}
+            <li data-column="{{ line.name }}">
+                <span class="drag-handle" title="Drag to move" aria-hidden="true">⠿</span>
+                <input type="hidden" name="order" value="{{ line.name }}">
+                <label>
+                    <input type="checkbox" name="shown" value="{{ line.name }}"{% if line.shown %} checked{% endif %}{% if line.last %} disabled title="The only column shown"{% endif %}>
+                    {{ line.name }}{% if line.optional %} <small>(optional)</small>{% endif %}
+                </label>
+                {% if line.last %}<input type="hidden" name="shown" value="{{ line.name }}">{% endif %}
+                <span class="move">
+                    <button type="submit" name="move" value="{{ line.name }}:up" id="column-{{ line.key }}-up" class="outline secondary small" aria-label="Move {{ line.name }} up"{% if loop.first %} disabled{% endif %}>↑</button>
+                    <button type="submit" name="move" value="{{ line.name }}:down" id="column-{{ line.key }}-down" class="outline secondary small" aria-label="Move {{ line.name }} down"{% if loop.last %} disabled{% endif %}>↓</button>
+                </span>
+            </li>
+            {% endfor %}
+        </ol>
+        <div class="actions">
+            <noscript><button type="submit" class="small">Apply</button></noscript>
+            <button type="submit" name="reset" value="1" class="outline secondary small" title="The report's own columns and order">Reset columns</button>
+        </div>
+    </form>
+</details>
+{% endif %}

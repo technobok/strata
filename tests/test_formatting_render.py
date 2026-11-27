@@ -85,7 +85,7 @@ def _page(strata: Strata, url: str) -> str:
 
 
 def _headers(page: str) -> list[str]:
-    return re.findall(r'<th class="[^"]*"><a\s[^>]*>([^<]+)</a></th>', page)
+    return re.findall(r'<th data-column="[^"]*" class="[^"]*"><a\s[^>]*>([^<]+)</a></th>', page)
 
 
 def test_formats_alignment_and_hidden_columns_on_the_page(strata: Strata) -> None:

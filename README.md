@@ -31,7 +31,7 @@ A reporting system built around **datamodules**: persistent, versioned DuckDB da
 ## Stack
 
 - Python 3.14, Flask, APSW (SQLite for metadata), DuckDB (build + query engine)
-- HTMX + PicoCSS + CodeMirror (all vendored, no frontend build step)
+- HTMX 2.0.4 + PicoCSS + CodeMirror + Tom Select 2.4.3 + SortableJS 1.15.7 (all vendored, no frontend build step)
 - [Gatekeeper](../gatekeeper/) client for SSO authentication
 - [Outbox](../outbox/) client for email delivery (scheduled report and check runs)
 - [webreports-caddy](../webreports-caddy/) (optional) reverse proxy when serving on a subpath
@@ -323,7 +323,7 @@ strata/
 │   │   └── tags.py              # Tag management
 │   ├── models/                  # Dataclass models with static CRUD methods
 │   ├── services/                # datamodule build/prune, report serve, query grammar, streaming
-│   ├── static/                  # CSS, JS, vendored htmx/pico/codemirror
+│   ├── static/                  # CSS, JS, vendored htmx/pico/codemirror/tom-select/sortable
 │   └── templates/               # Jinja2 HTML templates
 ├── database/
 │   └── migrations/              # Forward-only NNNN_*.sql, applied by strata-admin init-db

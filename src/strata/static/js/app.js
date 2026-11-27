@@ -102,6 +102,54 @@ htmx.onLoad(function(elt) {
     });
 })();
 
+// The Columns menu (reports/_columns.html, services/views). SortableJS moves a menu
+// line by its handle; its `end` event bubbles to the menu's form, which posts it
+// (hx-trigger). A table heading can be dragged as well: the headings' new order is
+// written into the menu's lines (a column not shown keeps its place) and the form
+// posts the same way. A click on a heading still sorts (no drag, no move).
+htmx.onLoad(function(elt) {
+    if (typeof Sortable === 'undefined') { return; }
+    function within(selector) {
+        return elt.matches && elt.matches(selector) ? [elt] : elt.querySelectorAll(selector);
+    }
+    within('.columns-list').forEach(function(list) {
+        Sortable.create(list, { handle: '.drag-handle', animation: 150 });
+    });
+    within('tr.movable-headers').forEach(function(row) {
+        Sortable.create(row, {
+            animation: 150,
+            delay: 200,
+            delayOnTouchOnly: true,  // a finger on a heading still scrolls the table
+            onEnd: function(event) {
+                var form = document.querySelector('.columns-form');
+                var list = form && form.querySelector('.columns-list');
+                if (!list || event.oldIndex === event.newIndex) { return; }
+                var order = Array.prototype.map.call(row.children, function(th) {
+                    return th.dataset.column;
+                });
+                var lines = Array.prototype.slice.call(list.children);
+                var byName = {};
+                lines.forEach(function(li) { byName[li.dataset.column] = li; });
+                var next = 0;
+                lines = lines.map(function(li) {
+                    return order.indexOf(li.dataset.column) >= 0 ? byName[order[next++]] : li;
+                });
+                lines.forEach(function(li) { list.appendChild(li); });
+                htmx.trigger(form, 'end');
+            }
+        });
+    });
+});
+
+// The Columns menu stays as it was across its own swap: open while it is used,
+// closed when a heading was dragged with it shut.
+document.addEventListener('htmx:configRequest', function(event) {
+    var form = event.detail.elt;
+    if (form.classList && form.classList.contains('columns-form')) {
+        event.detail.parameters['menu_open'] = form.closest('details').open ? '1' : '';
+    }
+});
+
 // A [data-select-all] tick box ticks every row tick box of its form (Datamodules).
 document.addEventListener('change', function(event) {
     var all = event.target;

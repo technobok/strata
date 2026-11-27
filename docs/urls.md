@@ -13,6 +13,11 @@ Each part of the query string is described below. Everything a reader does on th
 HTML page (sort, search, filter, page) ends up in the URL, so a copied link shows
 the same view, and swapping `.html` for `.csv` downloads the same rows.
 
+Opening the page's plain address (with no arguments, filters, search, sort or
+`show`) takes you to [your saved view](reports.md#your-view) of it when you have
+one: the address then carries what it holds. A link with any of those keys opens
+exactly what it says, and becomes your view.
+
 ## Arguments
 
 A report's declared arguments go by name: `?region=North&from_date=2026-01-01`. Repeat

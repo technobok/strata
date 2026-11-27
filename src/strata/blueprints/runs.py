@@ -13,7 +13,7 @@ from werkzeug.exceptions import NotFound
 from werkzeug.wrappers import Response as WerkzeugResponse
 
 from strata.blueprints.auth import forbid, login_required, owner_required
-from strata.blueprints.reports import build_ui
+from strata.blueprints.reports import build_ui, columns_menu, save_columns
 from strata.db import get_db
 from strata.models.datamodule import Datamodule
 from strata.models.report import Report
@@ -28,6 +28,7 @@ from strata.services import (
     report_service,
     run_service,
     stream_service,
+    views,
 )
 from strata.services.query_filter import FilterError
 
@@ -87,11 +88,28 @@ def run_now(report_uuid: str) -> WerkzeugResponse:
     return redirect(url_for("runs.view", run_uuid=run.uuid))
 
 
-@bp.route("/runs/<uuid:run_uuid>")
+@bp.route("/runs/<uuid:run_uuid>", methods=["GET", "POST"])
 @login_required
-def view(run_uuid: UUID) -> str:
+def view(run_uuid: UUID) -> str | Response | WerkzeugResponse:
+    """A saved run's rows, in the person's column layout of its report (a run page
+    keeps no other part of a view). POST = the Columns menu, as on the report page."""
     run, report, dm = _load(run_uuid, "run")
     pairs = list(request.args.items(multi=True))
+    hx = bool(request.headers.get("HX-Request")) and not request.headers.get(
+        "HX-History-Restore-Request"
+    )
+    menu_open = False
+    if request.method == "POST":
+        try:
+            save_columns(report)
+        except ValueError as exc:
+            if hx:
+                return Response(str(exc), status=400)
+            flash(str(exc), "error")
+        if not hx:
+            return redirect(_run_url(run, "html", pairs), code=303)
+        menu_open = request.form.get("menu_open") == "1"
+    state = views.load(report.id, g.user.username)
     result = None
     arg_error = None
     spec = None
@@ -99,7 +117,8 @@ def view(run_uuid: UUID) -> str:
         # Every key is a filter/sort/search/page: a run's arguments are fixed.
         _args, spec = query_filter.parse_params(pairs, set())
         if run.snapshot_path:
-            result = run_service.snapshot_table(run, dm.uuid, spec, report)
+            layout = state.columns if state else None
+            result = run_service.snapshot_table(run, dm.uuid, spec, report, layout)
             read_audit.update(row_count=result.row_count)
     except FilterError as exc:
         arg_error = str(exc)
@@ -124,8 +143,9 @@ def view(run_uuid: UUID) -> str:
         result=result,
         arg_error=arg_error,
         ui=build_ui(lambda ext, p: _run_url(run, ext, p), pairs, spec, result),
+        columns_menu=columns_menu(result, report, state, _run_url(run, "html", pairs), menu_open),
     )
-    if request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request"):
+    if hx:
         return render_template("reports/_table.html", **context)
     return render_template("runs/view.html", **context)
 

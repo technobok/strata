@@ -33,10 +33,12 @@ from strata.services import (
     access,
     build_queue,
     datamodule_service,
+    presentation,
     query_filter,
     read_audit,
     report_service,
     stream_service,
+    views,
 )
 from strata.services.query_filter import FilterError, QuerySpec
 from strata.services.report_service import ArgError, TableResult
@@ -54,8 +56,10 @@ NOT_A_VIEWER = "You are not one of this report's viewers; its owners can add you
 _DROP_KEYS = ("page", "format", "key")
 
 
-@bp.route("/r/<report_uuid>.<ext>")
+@bp.route("/r/<report_uuid>.<ext>", methods=["GET", "POST"])
 def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
+    """A report as a page or data. POST (the page's Columns menu) saves the person's
+    column layout, then answers as GET does (HTMX: the table; else back to it)."""
     resolved = report_service.resolve(report_uuid)
     if resolved is None:
         raise NotFound()
@@ -88,6 +92,33 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
         api_key, deny = _authenticate_key(report, ext)
         if deny is not None:
             return deny
+    if request.method == "POST" and ext != "html":
+        return FlaskResponse("Only the report page takes a post.", status=405)
+
+    # The person's saved view (services/views): html only, so never for a key.
+    pairs = list(request.args.items(multi=True))
+    hx = bool(request.headers.get("HX-Request")) and not request.headers.get(
+        "HX-History-Restore-Request"
+    )
+    live = "version" not in request.args
+    state = views.load(report.id, g.user.username) if ext == "html" else None
+    menu_open = False
+    if request.method == "POST":
+        try:
+            save_columns(report)
+        except ValueError as exc:
+            if hx:
+                return FlaskResponse(str(exc), status=400)
+            flash(str(exc), "error")
+        if not hx:
+            return redirect(_serve_url(report, "html", pairs), code=303)
+        state = views.load(report.id, g.user.username)
+        menu_open = request.form.get("menu_open") == "1"
+    elif (
+        ext == "html" and live and not hx and state and state.query and not views.view_pairs(pairs)
+    ):
+        # A bare address opens the person's saved view, its keys in the address.
+        return redirect(_serve_url(report, "html", pairs + state.query))
 
     pinned, version_error = _resolve_pinned(dm)
 
@@ -108,7 +139,6 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
 
     args = ReportArg.get_for_report(report.id)
     arg_names = {a.name for a in args}
-    pairs = list(request.args.items(multi=True))
 
     if ext != "html":
         if version_error is not None or version is None:
@@ -138,8 +168,13 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
         try:
             arg_values, spec = query_filter.parse_params(pairs, arg_names)
             if request.args or runs_on_defaults:
-                result = report_service.run_table(report, dm, arg_values, spec, version)
+                layout = state.columns if state else None
+                result = report_service.run_table(report, dm, arg_values, spec, version, layout)
                 read_audit.update(row_count=result.row_count)
+            # Every change on the live page saves the view, even back to no filters.
+            if request.method == "GET" and live and (hx or views.view_pairs(pairs)):
+                views.save_query(report.id, g.user.username, pairs)
+                state = state or views.load(report.id, g.user.username)
         except (ArgError, FilterError) as exc:
             arg_error = str(exc)
 
@@ -162,11 +197,67 @@ def serve(report_uuid: str, ext: str) -> FlaskResponse | WerkzeugResponse | str:
             result,
             excel=lambda p: _excel_box_url(report, p),
         ),
+        columns_menu=columns_menu(
+            result, report, state, _serve_url(report, "html", pairs), menu_open
+        ),
+        reset_view=url_for("reports.reset_view", report_uuid=report.uuid) if state else None,
     )
     # HTMX swaps just the table fragment; history restores need the full page.
-    if request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request"):
+    if hx:
         return render_template("reports/_table.html", **context)
     return render_template("reports/view.html", **context)
+
+
+def save_columns(report: Report) -> None:
+    """Save the layout the Columns menu posted (raises ValueError: none shown)."""
+    form = request.form
+    look = presentation.of(report)
+    if form.get("reset"):
+        columns = views.Columns()
+    else:
+        columns = views.from_form(
+            look,
+            form.getlist("order"),
+            set(form.getlist("shown")),
+            form.getlist("report_order"),
+            form.get("move", ""),
+        )
+    views.save_columns(report.id, g.user.username, columns)
+
+
+def columns_menu(
+    result: TableResult | None,
+    report: Report,
+    state: views.ViewState | None,
+    action: str,
+    open_: bool,
+) -> dict[str, Any] | None:
+    """What reports/_columns.html shows: every column a viewer can show, in the
+    person's order, ticked when shown; None when there is no table."""
+    if result is None or result.error or not result.columns:
+        return None
+    look = presentation.of(report)
+    layout = state.columns if state else views.Columns()
+    return {
+        "lines": layout.menu(result.columns, look),
+        "report_order": look.showable(result.columns),
+        "action": action,
+        "open": open_,
+    }
+
+
+@bp.route("/r/<report_uuid>/view/reset", methods=["POST"])
+@login_required
+def reset_view(report_uuid: str) -> WerkzeugResponse:
+    """Forget the person's saved view: back to the report's own."""
+    resolved = report_service.resolve(report_uuid)
+    if resolved is None:
+        raise NotFound()
+    report, dm = resolved
+    if not access.can_view(dm):
+        forbid(NOT_A_VIEWER)
+    views.reset(report.id, g.user.username)
+    return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
 
 
 def _arg_summary(

@@ -44,6 +44,7 @@ from strata.services import (
     totals,
 )
 from strata.services.presentation import Presentation
+from strata.services.views import Columns
 
 log = logging.getLogger(__name__)
 
@@ -479,8 +480,10 @@ def run_table(
     arg_values: dict[str, list[str]],
     spec: query_filter.QuerySpec,
     version: DatamoduleVersion,
+    layout: Columns | None = None,
 ) -> TableResult:
-    """Run the report and return one page of rows for the HTML table.
+    """Run the report and return one page of rows for the HTML table, its columns as
+    ``layout`` (a person's saved view) arranges them (None: the report's own).
 
     ArgError and FilterError propagate (rendered inline by the blueprint).
     DuckDB errors — a bad macro body or an uncastable filter value — are
@@ -492,7 +495,14 @@ def run_table(
     except duckdb.Error as exc:
         return TableResult(error=f"Query error: {exc}")
     return page_of(
-        conn, final_sql, binds, columns, spec, presentation.of(report), table_view.Links.here()
+        conn,
+        final_sql,
+        binds,
+        columns,
+        spec,
+        presentation.of(report),
+        table_view.Links.here(),
+        layout,
     )
 
 
@@ -521,9 +531,11 @@ def page_of(
     spec: query_filter.QuerySpec,
     look: Presentation | None = None,
     links: table_view.Links | None = None,
+    layout: Columns | None = None,
 ) -> TableResult:
     """One page of ``final_sql`` with the spec's filters/search/sort applied, its
-    cells rendered with ``look`` (the report's settings) and ``links``.
+    cells rendered with ``look`` (the report's settings) and ``links``, its columns
+    as ``layout`` shows them (None: the report's Always columns).
 
     Closes ``conn``. FilterError propagates; DuckDB errors are captured into the
     result (it keeps the applied filters so a failing chip stays removable).
@@ -536,7 +548,7 @@ def page_of(
             raise query_filter.FilterError(
                 f"show: '{spec.show}' is not a subtotal group of this report"
             )
-        return _totals_page(conn, final_sql, binds, columns, spec, look, sums)
+        return _totals_page(conn, final_sql, binds, columns, spec, look, sums, layout)
     try:
         clauses = query_filter.build_clauses(
             spec, columns, hidden_columns(look), lead=sums.groups if sums.active else ()
@@ -592,7 +604,9 @@ def page_of(
     return TableResult(
         columns=col_names,
         rows=rows,
-        view=table_view.render(columns, rows, look, links, flags, total_rows),
+        view=table_view.render(
+            columns, rows, look, links, flags, total_rows, _shown(layout, col_names, look)
+        ),
         types=[t for _, t in columns],
         rule_error=rule_error,
         total_error=total_error,
@@ -701,6 +715,7 @@ def _totals_page(
     spec: query_filter.QuerySpec,
     look: Presentation | None,
     sums: totals.Shape,
+    layout: Columns | None = None,
 ) -> TableResult:
     """The totals view (``show=<group column>``): one row per group at that level,
     paged and sortable on the group and total columns, the outer groups' subtotals
@@ -769,7 +784,9 @@ def _totals_page(
     return TableResult(
         columns=col_names,
         rows=[],
-        view=table_view.render_totals(columns, look or Presentation(), ordered, level),
+        view=table_view.render_totals(
+            columns, look or Presentation(), ordered, level, _shown(layout, col_names, look)
+        ),
         types=[t for _, t in columns],
         row_count=len(rows),
         total_rows=total,
@@ -782,6 +799,10 @@ def _totals_page(
         groups=list(sums.groups),
         matched=matched,
     )
+
+
+def _shown(layout: Columns | None, names: list[str], look: Presentation | None) -> list[str] | None:
+    return layout.shown(names, look or Presentation()) if layout is not None else None
 
 
 def hidden_columns(look: Presentation | None) -> frozenset[str]:
