@@ -102,6 +102,15 @@ htmx.onLoad(function(elt) {
     });
 })();
 
+// A [data-select-all] tick box ticks every row tick box of its form (Datamodules).
+document.addEventListener('change', function(event) {
+    var all = event.target;
+    if (!all.matches || !all.matches('[data-select-all]')) { return; }
+    all.form.querySelectorAll('input[type=checkbox][name=uuid]').forEach(function(box) {
+        box.checked = all.checked;
+    });
+});
+
 // A form with data-confirm asks before it submits (the post_button macro's confirm).
 document.addEventListener('submit', function(event) {
     var message = event.target.getAttribute && event.target.getAttribute('data-confirm');

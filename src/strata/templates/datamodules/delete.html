@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}Delete {{ datamodule.path }} — Strata{% endblock %}
+{% block title %}Delete {% if datamodule %}{{ datamodule.path }}{% else %}{{ plan.datamodules | length }} datamodules{% endif %} — Strata{% endblock %}
 
 {% block content %}
 <hgroup>
-    <h1>Delete {{ datamodule.path }}</h1>
-    <p><a href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">{{ datamodule.path }}</a></p>
+    <h1>Delete {% if datamodule %}{{ datamodule.path }}{% else %}{{ plan.datamodules | length }} datamodule{{ '' if plan.datamodules | length == 1 else 's' }}{% endif %}</h1>
+    <p>Everything of {{ 'it' if plan.datamodules | length == 1 else 'them' }} goes at once{{ help_link('index', 'deleting-a-datamodule') }}.</p>
 </hgroup>
 
 {% if plan.blocked_by %}
 <div class="error-box delete-refused">
-    <strong>Not deleted{{ help_link('index', 'deleting-a-datamodule') }}:</strong>
+    <strong>Not deleted:</strong>
     <ul>
         {% for reason in plan.blocked_by %}<li>{{ reason }}</li>{% endfor %}
     </ul>
@@ -20,7 +20,31 @@
 </div>
 {% endif %}
 
+<table class="delete-plan">
+    <tbody>
+        <tr><th>Datamodules</th><td>{% for dm in plan.datamodules %}<a href="{{ url_for('datamodules.edit', uuid=dm.uuid) }}">{{ dm.path }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+        <tr><th>With</th><td>{{ plan.reports }} report{{ '' if plan.reports == 1 else 's' }}, {{ plan.schedules }} schedule{{ '' if plan.schedules == 1 else 's' }}, {{ plan.runs }} saved run{{ '' if plan.runs == 1 else 's' }}, every version and uploaded file, and their read-audit rows</td></tr>
+        <tr><th>Excel links that stop</th><td>{% if plan.keys %}{{ plan.keys | join(', ') }}{% else %}none{% endif %}</td></tr>
+        <tr><th>Kept</th><td>Each definition file, in <code>_deleted/</code> under the data folder: <code>strata-admin import</code> brings the setup back (the data then rebuilds)</td></tr>
+    </tbody>
+</table>
+
 <div class="actions">
-    <a role="button" class="outline secondary" href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">Back</a>
+    {% if not plan.blocked_by %}
+    {% if datamodule %}
+    <form method="post" action="{{ url_for('datamodules.delete', uuid=datamodule.uuid) }}">
+        {{ csrf_field() }}
+        <button type="submit" class="secondary">Delete</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('datamodules.delete_many') }}">
+        {{ csrf_field() }}
+        {% for dm in plan.datamodules %}<input type="hidden" name="uuid" value="{{ dm.uuid }}">{% endfor %}
+        <input type="hidden" name="confirm" value="1">
+        <button type="submit" class="secondary">Delete {{ plan.datamodules | length }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    <a role="button" class="outline secondary" href="{% if datamodule %}{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}{% else %}{{ url_for('datamodules.index') }}{% endif %}">{{ 'Back' if plan.blocked_by else 'Cancel' }}</a>
 </div>
 {% endblock %}

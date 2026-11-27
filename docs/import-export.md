@@ -217,7 +217,7 @@ strata-admin delete --as NAME --only 'checks/*'
 strata-admin delete --as NAME --tag testrunner
 ```
 
-Deletes datamodules and everything of theirs, the same way as the Delete button (see
+Deletes datamodules and everything of theirs, the same way as the Delete buttons (see
 [How Strata fits together](index.md#deleting-a-datamodule)). Name them one way:
 paths, `--only` with a pattern, or `--tag`. The output lists what goes: the
 datamodules, a count of their reports, schedules and runs, and each key whose links
@@ -234,3 +234,12 @@ bring a datamodule back, import its file:
 ```
 strata-admin import --as NAME DATA_ROOT/_deleted/20261127T101500Z
 ```
+
+## Search index
+
+```
+strata-admin reindex
+```
+
+Rebuilds the Datamodules page's search index from the datamodules and reports.
+The database keeps the index up to date by itself, so this is only a repair.

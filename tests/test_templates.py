@@ -75,12 +75,13 @@ def test_confirms_are_data_confirm() -> None:
 
 def test_post_button_asks_with_data_confirm(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
-    page = strata.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
+    rpt = strata.new_report(dm_uuid)
+    page = strata.client.get(f"/datamodules/reports/{rpt}/edit").get_data(as_text=True)
     with strata.client.session_transaction() as sess:
         token = sess["csrf_token"]
     assert (
-        f'<form method="post" action="/datamodules/{dm_uuid}/delete" '
-        'data-confirm="Delete this datamodule and all its versions?">'
+        f'<form method="post" action="/datamodules/reports/{rpt}/delete" '
+        'data-confirm="Delete this report?">'
         f'<input type="hidden" name="csrf_token" value="{token}">'
-        '<button type="submit" class="outline secondary">Delete</button></form>'
+        '<button type="submit" class="outline secondary small">Delete</button></form>'
     ) in page

@@ -472,3 +472,15 @@ def delete_command(
         sys.exit(1)
     if dry_run:
         click.echo("delete: dry run, nothing was deleted")
+
+
+@main.command("reindex")
+def reindex_command() -> None:
+    """Rebuild the Datamodules page's search index from the tables (triggers keep it
+    fresh; this repairs it should it ever drift)."""
+    from strata import create_app
+    from strata.services import search_index
+
+    with create_app().app_context():
+        count = search_index.reindex()
+    click.echo(f"reindex: {count} datamodule(s) indexed")

@@ -68,6 +68,23 @@ short while for it, and otherwise serves the previous version marked as stale. A
 build that fails leaves the previous version live, and the datamodule's alert list
 hears about it. See [Freshness and builds](freshness.md#alerts).
 
+## Finding datamodules
+
+The **Datamodules** page lists the datamodules you own (an admin: all of them).
+
+- **Search** finds a datamodule by any part of its path, description, tags or build
+  script, or of one of its reports' names, descriptions and SQL. It matches any
+  piece of text of 3 or more characters, ignoring case: `item` finds
+  `checks/baditemadm` and a script reading `[Item]`. Several words must all be found.
+  Under each path a line shows where the first word was found. The list follows as
+  you type.
+- **Tag** shows only the datamodules with that tag.
+- **Folders:** each part of a path before the last is a link. `checks` in
+  `checks/baditemadm` shows only the datamodules whose path starts `checks/`.
+
+The page's address keeps the search, tag and folder, so it can be bookmarked or
+sent.
+
 ## Paths
 
 A datamodule's **path**, such as `finance/monthly`, names it on every page. It is
@@ -102,7 +119,23 @@ A delete is refused, and nothing is deleted, when:
   datamodule's page, or delete that datamodule too;
 - **it is building or saving a run.** Try again when that has finished.
 
-Its owners and the admins may delete it.
+Its owners and the admins may delete it. **Delete…** on its page first shows what
+goes: its reports, schedules, saved runs and the Excel links that stop working.
+
+To **delete several**, tick them on the Datamodules page (the box in the heading ticks
+every one shown, for example after a search or a tag) and press **Delete
+selected…**. The same page lists what goes, and the delete is refused, with nothing
+deleted, when any of them cannot go. Datamodules that depend on each other may be
+deleted together. You must own every one you tick.
+
+## Where the files are
+
+A datamodule's files are in its own folder under the data folder (`DATA_ROOT`):
+`<first two characters of its uuid>/<its uuid>/`, shown under **Files** at the end of
+its page. It holds `versions/` (one DuckDB file per kept version), `sources/` (the
+uploaded files) and `runs/` (the saved runs' rows). The folder is named by the uuid,
+never the path, so renaming a datamodule moves nothing. Admins also see where the
+data folder is.
 
 ## Who does what
 

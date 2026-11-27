@@ -29,7 +29,7 @@ from werkzeug.exceptions import NotFound
 from werkzeug.wrappers import Response
 
 from strata.blueprints import reads as reads_page
-from strata.blueprints.auth import login_required, owner_required, writer_required
+from strata.blueprints.auth import forbid, login_required, owner_required, writer_required
 from strata.models.api_key import ApiKey
 from strata.models.build_job import BuildJob
 from strata.models.connection import Connection
@@ -54,6 +54,7 @@ from strata.services import (
     read_audit,
     report_service,
     script_template,
+    search_index,
 )
 from strata.services.template_service import ALIAS_RE
 
@@ -220,16 +221,68 @@ def _parse_args_form() -> tuple[list[dict], str | None]:
 @bp.route("/")
 @login_required
 def index() -> str:
-    """The datamodules the user may edit (an admin: all of them); ``?tag=`` shows
-    those with that tag."""
+    """The datamodules the user may edit (an admin: all of them), filtered by
+    ``q`` (full-text search), ``tag`` and ``prefix`` (a folder: a path's first parts,
+    from its clickable segments). An HTMX request gets the list only."""
     owned = [dm for dm in Datamodule.get_all() if access.can_own(dm)]
     tags = Tag.by_datamodule()
     tag = request.args.get("tag", "").strip()
+    prefix = request.args.get("prefix", "").strip()
+    q = request.args.get("q", "").strip()
     if tag:
         owned = [
             dm for dm in owned if any(t.name.lower() == tag.lower() for t in tags.get(dm.id, []))
         ]
-    return render_template("datamodules/index.html", datamodules=owned, tags=tags, tag=tag)
+    if prefix:
+        owned = [dm for dm in owned if dm.path.casefold().startswith(prefix.casefold())]
+    hits: dict[int, search_index.Hit] = {}
+    search_note = None
+    if q:
+        found = search_index.search(q)
+        if found is None:
+            search_note = search_index.TOO_SHORT
+        else:
+            hits = found
+            owned = [dm for dm in owned if dm.id in hits]
+    context = {
+        "datamodules": owned,
+        "tags": tags,
+        "tag": tag,
+        "prefix": prefix,
+        "q": q,
+        "hits": hits,
+        "search_note": search_note,
+        "all_tags": sorted({t.name for ts in tags.values() for t in ts}, key=str.lower),
+    }
+    if request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request"):
+        return render_template("datamodules/_list.html", **context)
+    return render_template("datamodules/index.html", **context)
+
+
+@bp.route("/delete", methods=["POST"])
+@login_required
+def delete_many() -> str | Response:
+    """Delete the datamodules ticked on the Datamodules page: the first post shows
+    what goes (and what stops it); the second (``confirm=1``) deletes. Every one
+    must be the user's to own (this route names no datamodule in its URL, so it
+    checks each itself)."""
+    dms = [dm for u in request.form.getlist("uuid") if (dm := Datamodule.get_by_uuid(u))]
+    if not dms:
+        flash("Tick the datamodules to delete first.", "error")
+        return redirect(url_for("datamodules.index"))
+    not_owned = [dm.path for dm in dms if not access.can_own(dm)]
+    if not_owned:
+        forbid(f"Only their owners and the Strata admins can delete {', '.join(not_owned)}.")
+    if request.form.get("confirm") != "1":
+        plan = delete_service.delete_plan(dms)
+        return render_template("datamodules/delete.html", datamodule=None, plan=plan)
+    result = delete_service.delete_datamodules(dms, g.user.username)
+    if result.refused:
+        return make_response(
+            render_template("datamodules/delete.html", datamodule=None, plan=result.plan), 409
+        )
+    flash(f"Deleted {len(result.deleted)} datamodule(s): {', '.join(result.deleted)}.", "success")
+    return redirect(url_for("datamodules.index"))
 
 
 def _parse_tags() -> tuple[list[int] | None, str | None]:
@@ -424,6 +477,9 @@ def edit(uuid: str) -> str | Response:
         "datamodules/edit.html",
         datamodule=dm,
         path_problem=authoring.existing_path_problem(dm),
+        folder=datamodule_service.folder_of(dm.uuid),
+        folder_contents=datamodule_service.folder_contents(dm.uuid),
+        data_root=datamodule_service.data_root() if access.is_admin() else None,
         reports=reports,
         checks=ReportCheck.for_datamodule(dm.id),
         report_by_id={r.id: r for r in reports},
@@ -727,12 +783,16 @@ def build(uuid: str) -> Response:
     return redirect(url_for("datamodules.edit", uuid=dm.uuid))
 
 
-@bp.route("/<uuid>/delete", methods=["POST"])
+@bp.route("/<uuid>/delete", methods=["GET", "POST"])
 @owner_required
-def delete(uuid: str) -> Response:
+def delete(uuid: str) -> str | Response:
+    """GET: what deleting it removes, and what stops it; POST: delete it."""
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
+    if request.method == "GET":
+        plan = delete_service.delete_plan([dm])
+        return render_template("datamodules/delete.html", datamodule=dm, plan=plan)
     result = delete_service.delete_datamodules([dm], g.user.username)
     if result.refused:
         return make_response(

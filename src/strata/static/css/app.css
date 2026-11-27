@@ -534,6 +534,29 @@ table.reads td code {
     box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.3);
 }
 
+/* The Datamodules page: filters, folder links in paths, search snippets, bulk bar. */
+.datamodule-filters input[type="search"] {
+    flex: 1 1 20rem;
+}
+.dm-path .folder {
+    color: var(--pico-muted-color);
+}
+.search-hit {
+    color: var(--pico-muted-color);
+    overflow-wrap: anywhere;
+}
+.search-hit mark {
+    padding: 0 0.1em;
+}
+.bulk-bar {
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+.delete-plan th {
+    white-space: nowrap;
+    vertical-align: top;
+}
+
 /* A note that stays (not .flash): nothing to build, a path to rename. */
 .notice {
     padding: 0.5rem 1rem;

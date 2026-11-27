@@ -84,7 +84,12 @@ def _authoring_urls(strata: Strata) -> list[tuple[str, str]]:
             and rule.endpoint != "runs.run_now"
         ):
             continue
-        if rule.endpoint in ("datamodules.index", "datamodules.new", "schedules.preview"):
+        if rule.endpoint in (
+            "datamodules.index",
+            "datamodules.new",
+            "datamodules.delete_many",  # checks each datamodule it is sent: its own test
+            "schedules.preview",
+        ):
             continue  # they name no datamodule
         url = rule.rule
         for arg in rule.arguments:

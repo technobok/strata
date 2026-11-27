@@ -213,6 +213,31 @@ def _ensure_dirs(dm_uuid: str) -> Path:
     return base
 
 
+@dataclass
+class Folder:
+    name: str  # versions, sources, runs, tmp
+    files: int
+    bytes: int
+
+
+def folder_of(dm_uuid: str) -> str:
+    """Its folder relative to the data folder (as the datamodule page shows it)."""
+    return f"{dm_uuid[:2]}/{dm_uuid}/"
+
+
+def folder_contents(dm_uuid: str) -> list[Folder]:
+    """What its folder holds, per subfolder (a missing one counts as empty)."""
+    base = dm_dir(dm_uuid)
+    found = []
+    for name in ("versions", "sources", "runs", "tmp"):
+        files = (
+            [f for f in (base / name).glob("*") if f.is_file()] if (base / name).is_dir() else []
+        )
+        if files or name != "tmp":
+            found.append(Folder(name, len(files), sum(f.stat().st_size for f in files)))
+    return found
+
+
 def version_path(dm_uuid: str, version_uuid: str) -> Path:
     return dm_dir(dm_uuid) / "versions" / f"{version_uuid}.duckdb"
 

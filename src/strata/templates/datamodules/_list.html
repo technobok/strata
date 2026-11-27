@@ -1,0 +1,56 @@
+{# The Datamodules list: the page includes it, and a search, tag or folder change
+   swaps it (HTMX). Its form posts the ticked datamodules to the delete page. #}
+{% macro folder_url(p) %}{{ url_for('datamodules.index', prefix=p, tag=tag or none, q=q or none) }}{% endmacro %}
+{% if prefix or search_note %}
+<p class="list-filters">
+    {% if prefix %}In the folder <strong>{{ prefix }}</strong> · <a href="{{ url_for('datamodules.index', tag=tag or none, q=q or none) }}" hx-get="{{ url_for('datamodules.index', tag=tag or none, q=q or none) }}" hx-target="#datamodule-list" hx-push-url="true">all folders</a>{% endif %}
+    {% if search_note %}<small>{{ search_note }}</small>{% endif %}
+</p>
+{% endif %}
+{% if datamodules %}
+<form method="post" action="{{ url_for('datamodules.delete_many') }}" class="datamodule-bulk">
+    {{ csrf_field() }}
+    <div class="actions bulk-bar">
+        <small>{{ datamodules | length }} shown</small>
+        <button type="submit" class="outline secondary small" title="Shows what goes before anything is deleted">Delete selected…</button>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th><input type="checkbox" data-select-all aria-label="Select all shown"></th>
+                <th>Path</th>
+                <th>Tags</th>
+                <th>Description</th>
+                <th>Status</th>
+                <th>TTL</th>
+                <th>Modified</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for dm in datamodules %}
+            {% set parts = dm.path.split('/') %}
+            <tr>
+                <td><input type="checkbox" name="uuid" value="{{ dm.uuid }}" aria-label="Select {{ dm.path }}"></td>
+                <td class="dm-path">
+                    {%- for part in parts[:-1] -%}
+                    {%- set folder = parts[:loop.index] | join('/') ~ '/' -%}
+                    <a class="folder" href="{{ folder_url(folder) }}" hx-get="{{ folder_url(folder) }}" hx-target="#datamodule-list" hx-push-url="true" title="Only {{ folder }}">{{ part }}</a>/
+                    {%- endfor -%}
+                    <a href="{{ url_for('datamodules.edit', uuid=dm.uuid) }}">{{ parts[-1] }}</a>
+                    {% if hits.get(dm.id) and hits[dm.id].where not in ('', 'path') %}<br><small class="search-hit">{{ hits[dm.id].where }}: {{ hits[dm.id].snippet }}</small>{% endif %}
+                </td>
+                <td><span class="tag-list">{% for t in tags.get(dm.id, []) %}<a class="tag-badge" href="{{ url_for('datamodules.index', tag=t.name) }}" style="background-color: {{ t.color }}" data-light="{{ t.is_light()|lower }}">{{ t.name }}</a>{% endfor %}</span></td>
+                <td>{{ dm.description }}</td>
+                <td>{{ dm.build_status }}</td>
+                <td>{% if dm.ttl_seconds is none %}never{% else %}{{ dm.ttl_seconds }}s{% endif %}</td>
+                <td>{{ dm.modified_at|localdatetime }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</form>
+{% elif q or tag or prefix %}
+<p>None match.</p>
+{% else %}
+<p>No datamodules yet.{% if is_writer() %} <a href="{{ url_for('datamodules.new') }}">Create your first datamodule</a>.{% endif %}</p>
+{% endif %}
