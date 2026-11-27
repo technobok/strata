@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 from flask import Flask, g, request
 from flask.testing import FlaskClient
+from werkzeug.datastructures import Headers
 
 ADMIN_GROUP = "strata-admins"
 
@@ -50,6 +51,27 @@ def as_user(name: str, *groups: str) -> dict[str, str]:
     return {"X-User": name, "X-Groups": ",".join(groups)}
 
 
+class CsrfClient(FlaskClient):
+    """Posts as a page does: with the session's CSRF token (services/csrf.py) in the
+    X-CSRF-Token header. ``raw_client(app)`` posts without it."""
+
+    def open(self, *args: Any, **kwargs: Any) -> Any:
+        from strata.services import csrf
+
+        if str(kwargs.get("method", "GET")).upper() not in csrf.SAFE_METHODS:
+            with self.session_transaction() as sess:
+                token = sess.setdefault(csrf.SESSION_KEY, "test-csrf-token")
+            headers = Headers(kwargs.pop("headers", None) or {})
+            headers.setdefault(csrf.HEADER, token)
+            kwargs["headers"] = headers
+        return super().open(*args, **kwargs)
+
+
+def raw_client(app: Flask) -> FlaskClient:
+    """A client that sends no CSRF token unless told to (refusal tests)."""
+    return FlaskClient(app, app.response_class, use_cookies=True)
+
+
 @pytest.fixture
 def app(tmp_path, monkeypatch) -> Iterator[Flask]:
     db_path = tmp_path / "strata.sqlite3"
@@ -77,6 +99,7 @@ def app(tmp_path, monkeypatch) -> Iterator[Flask]:
 
     # Must run before create_app's own _populate_is_admin hook.
     application.before_request_funcs.setdefault(None, []).insert(0, _inject_user)
+    application.test_client_class = CsrfClient
     yield application
     close_standalone_db()
 

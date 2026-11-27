@@ -38,6 +38,7 @@
 
 <form method="post"
       action="{% if report %}{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}{% else %}{{ url_for('datamodules.report_new', uuid=datamodule.uuid) }}{% endif %}">
+    {{ csrf_field() }}
     <label>Name
         <input type="text" name="name" value="{{ draft.name }}" required>
         {% if report %}<small>In Excel: sheet <code>{{ report.macro_name }}</code>, table <code>{{ report.macro_name }}_table</code>. These stay the same when the report is renamed, so workbooks keep working.{{ help_link('reports', 'names') }}</small>{% endif %}
@@ -99,6 +100,7 @@
     {% if not nothing_to_build(datamodule) %}
     <form method="post" action="{{ url_for('runs.run_now', report_uuid=report.uuid) }}"
           title="Run with the default arguments and save the rows">
+        {{ csrf_field() }}
         <button type="submit" class="outline small">Run now</button>
     </form>
     {% endif %}

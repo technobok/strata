@@ -47,7 +47,8 @@
 
     function check() {
         var mine = ++sent;
-        fetch(url, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } })
+        var csrf = document.querySelector('meta[name="csrf-token"]').content;
+        fetch(url, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json', 'X-CSRF-Token': csrf } })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) { if (data && mine === sent) { apply(data); } })
             .catch(function () { /* the next change tries again; Save still checks */ });

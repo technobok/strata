@@ -1,0 +1,11 @@
+{# The flash messages. A fragment response includes it with oob=True, so HTMX puts
+   its messages in the page's own #flash-messages (app.js fades them after 5 s). #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+<div id="flash-messages"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {% for category, message in messages %}
+    <article class="flash flash-{{ category }}">
+        {{ message }}
+    </article>
+    {% endfor %}
+</div>
+{% endwith %}

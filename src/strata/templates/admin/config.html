@@ -28,6 +28,7 @@
 </style>
 
 <form method="post">
+    {{ csrf_field() }}
     <input type="hidden" name="action" value="save">
     <table>
         <thead>
@@ -101,6 +102,7 @@
 {% for r in rows %}
 {% if r.source == 'db' and not r.bootstrap_only %}
 <form id="clear-{{ r.entry.key }}" method="post" style="display:none;">
+    {{ csrf_field() }}
     <input type="hidden" name="action" value="clear">
     <input type="hidden" name="clear_key" value="{{ r.entry.key }}">
 </form>

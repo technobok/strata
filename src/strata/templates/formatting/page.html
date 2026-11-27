@@ -71,6 +71,7 @@ are checked against them. <a href="{{ url_for('datamodules.edit', uuid=datamodul
 
 <form method="post" id="format-form" data-preview="{{ url_for('formatting.preview', report_uuid=report.uuid) }}"
       data-style-words="{{ style_words }}">
+    {{ csrf_field() }}
     <div class="cheat-sheets">
         <details>
             <summary>Format codes</summary>

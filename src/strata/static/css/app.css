@@ -519,6 +519,21 @@ table.reads td code {
     white-space: pre-line;
 }
 
+/* Why an HTMX request failed (app.js): pinned to the bottom of the window, so it is
+   seen wherever the control that sent the request was; a click closes it. */
+#htmx-error {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(92vw, 60rem);
+    margin: 0;
+    z-index: 1000;
+    cursor: pointer;
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.3);
+}
+
 /* A note that stays (not .flash): nothing to build, a path to rename. */
 .notice {
     padding: 0.5rem 1rem;

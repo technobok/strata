@@ -20,12 +20,14 @@
     {% if can_own(datamodule) and not pinned_version %}
     <form method="post" action="{{ url_for('runs.run_now', report_uuid=report.uuid) }}"
           title="Run with these arguments and save the rows">
+        {{ csrf_field() }}
         {% for name, vals in arg_values.items() %}{% for v in vals %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}{% endfor %}
         <button type="submit" class="outline small">Save a run</button>
     </form>
     {% endif %}
     <form method="post" action="{{ url_for('reports.build_now', report_uuid=report.uuid) }}"
           title="Rebuild this report's data now">
+        {{ csrf_field() }}
         <button type="submit" class="outline small">Build now</button>
     </form>
     {% endif %}

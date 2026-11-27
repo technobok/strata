@@ -23,6 +23,7 @@
 {% endif %}
 
 <form method="post">
+    {{ csrf_field() }}
     <label for="query">SQL Query (SELECT, PRAGMA, EXPLAIN only)</label>
     <textarea id="query" name="query" rows="5" class="sql-editor" placeholder="SELECT * FROM report LIMIT 10;">{{ query }}</textarea>
 

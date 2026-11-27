@@ -51,9 +51,10 @@ document.addEventListener('htmx:configRequest', function(event) {
     event.detail.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone;
 });
 
-// Auto-dismiss flash messages after 5 seconds
-document.addEventListener('DOMContentLoaded', function() {
-    var flashes = document.querySelectorAll('.flash');
+// Flash messages fade 5 seconds after they arrive: with the page, or in a fragment
+// (an out-of-band #flash-messages). htmx.onLoad runs for the page too.
+htmx.onLoad(function(elt) {
+    var flashes = elt.matches && elt.matches('.flash') ? [elt] : elt.querySelectorAll('.flash');
     flashes.forEach(function(flash) {
         setTimeout(function() {
             flash.style.transition = 'opacity 0.5s';
@@ -65,13 +66,40 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// Send browser timezone with all requests
+// Full page requests send the browser timezone as a cookie (HTMX ones as a header,
+// above; base.html's body hx-headers carries the CSRF token).
 (function() {
     var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    // Set as HTMX header for AJAX requests
-    document.body.setAttribute('hx-headers', JSON.stringify({'X-Timezone': tz}));
-    // Set as cookie for full page requests
     document.cookie = 'tz=' + tz + ';path=/;SameSite=Lax';
+})();
+
+// An HTMX request that fails swaps nothing (htmx's default for 4xx/5xx): say why in
+// #htmx-error instead, and clear it when the next request starts.
+(function() {
+    function box() { return document.getElementById('htmx-error'); }
+    function show(text) {
+        var b = box();
+        if (!b) { return; }
+        b.textContent = text;
+        b.hidden = false;
+    }
+    document.addEventListener('htmx:beforeRequest', function() {
+        var b = box();
+        if (b) { b.hidden = true; b.textContent = ''; }
+    });
+    document.addEventListener('htmx:responseError', function(event) {
+        var xhr = event.detail.xhr;
+        var text = (xhr.responseText || '').trim();
+        // A whole error page (a 500) says nothing readable here: give the status.
+        if (!text || text.charAt(0) === '<') { text = xhr.statusText || 'the request failed'; }
+        show('Not done (' + xhr.status + '): ' + text.slice(0, 500));
+    });
+    document.addEventListener('htmx:sendError', function() {
+        show('Not done: Strata could not be reached. Check the connection and try again.');
+    });
+    document.addEventListener('click', function(event) {
+        if (event.target.id === 'htmx-error') { event.target.hidden = true; }
+    });
 })();
 
 // A form with data-confirm asks before it submits (the post_button macro's confirm).

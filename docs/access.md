@@ -13,6 +13,10 @@ on top of it and give that one its own viewers.
 | **Writers** (the `auth.writer_group` group, default `strata-writers`) | Also create datamodules. |
 | Everyone else signed in | Whatever each datamodule's lists allow. |
 
+Every change made from a page (a save, a build, a delete) carries a token from that
+page, so another site cannot make one on your behalf. A page left open from before
+you signed in again says **This page is out of date**: reload it and try again.
+
 ## Owners and viewers
 
 Each datamodule has two lists, set in the **Access** section of its page:

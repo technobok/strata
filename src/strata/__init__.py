@@ -185,6 +185,10 @@ def _build_app(app: Flask) -> Flask:
 
     read_audit.init_app(app)
 
+    from strata.services import csrf
+
+    csrf.init_app(app)
+
     from strata.services import access, datamodule_service
 
     app.jinja_env.globals.update(

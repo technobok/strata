@@ -27,6 +27,7 @@
 {% if error %}<div class="error-box datamodule-error">Not saved: {{ error }}</div>{% endif %}
 <form method="post"
       action="{% if datamodule %}{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}{% else %}{{ url_for('datamodules.new') }}{% endif %}">
+    {{ csrf_field() }}
     <label>Path
         <input type="text" name="path" value="{{ draft.path }}"
                placeholder="finance/monthly" required>
@@ -119,10 +120,12 @@
 <div class="actions">
     {% if not nothing_to_build(datamodule) %}
     <form method="post" action="{{ url_for('datamodules.build', uuid=datamodule.uuid) }}">
+        {{ csrf_field() }}
         <button type="submit" class="outline" title="Rebuild this datamodule; dependencies are rebuilt only if stale">Build now</button>
     </form>
     {% if dependencies %}
     <form method="post" action="{{ url_for('datamodules.build', uuid=datamodule.uuid) }}">
+        {{ csrf_field() }}
         <input type="hidden" name="cascade" value="1">
         <button type="submit" class="outline" title="Rebuild every dependency (all the way down, each once), then this datamodule">Build with all dependencies</button>
     </form>
@@ -151,6 +154,7 @@
 </table>
 {% endif %}
 <form method="post" action="{{ url_for('datamodules.source_upload', uuid=datamodule.uuid) }}" enctype="multipart/form-data" class="inline-form">
+    {{ csrf_field() }}
     <input type="file" name="file" required>
     <button type="submit" class="outline">Upload</button>
 </form>
@@ -173,6 +177,7 @@
 </table>
 {% endif %}
 <form method="post" action="{{ url_for('datamodules.dependency_add', uuid=datamodule.uuid) }}" class="inline-form">
+    {{ csrf_field() }}
     <select name="depends_on_uuid" required data-fills="local_name">
         <option value="">— datamodule —</option>
         {% for d in all_datamodules %}<option value="{{ d.uuid }}" data-local-name="{{ d.path | local_name }}">{{ d.path }}</option>{% endfor %}
@@ -201,6 +206,7 @@
 {% endif %}
 {% if all_connections %}
 <form method="post" action="{{ url_for('datamodules.connection_add', uuid=datamodule.uuid) }}" class="inline-form">
+    {{ csrf_field() }}
     <select name="connection_id" required data-fills="local_name">
         <option value="">— connection —</option>
         {% for c in all_connections %}<option value="{{ c.id }}" data-local-name="{{ c.name | local_name }}">{{ c.name }} ({{ c.driver }})</option>{% endfor %}
@@ -286,6 +292,7 @@
 {% endif %}
 
 <form method="post" action="{{ url_for('datamodules.apikey_create', uuid=datamodule.uuid) }}">
+    {{ csrf_field() }}
     <div class="grid">
         <label>Name
             <input type="text" name="name" placeholder="finance team excel" required>

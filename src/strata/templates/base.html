@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>document.documentElement.setAttribute('data-theme',localStorage.getItem('strata-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))</script>
     <title>{% block title %}Strata{% endblock %}</title>
 
@@ -17,7 +18,7 @@
 
     {% block head %}{% endblock %}
 </head>
-<body>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'>
     <header class="container">
         <nav>
             <ul>
@@ -73,17 +74,10 @@
     </header>
 
     <main class="container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div id="flash-messages">
-            {% for category, message in messages %}
-            <article class="flash flash-{{ category }}">
-                {{ message }}
-            </article>
-            {% endfor %}
-        </div>
-        {% endif %}
-        {% endwith %}
+        {% include "_flash.html" %}
+        {# An HTMX request that fails (403, 500, no connection, an out-of-date page)
+           says why here; app.js fills it and clears it on the next request. #}
+        <div id="htmx-error" class="error-box" role="alert" hidden></div>
 
         {% block content %}{% endblock %}
     </main>

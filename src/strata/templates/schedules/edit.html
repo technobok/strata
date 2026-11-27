@@ -16,6 +16,7 @@
 {% set f = values.fields %}
 <form method="post" id="schedule-form"
       action="{% if schedule %}{{ url_for('schedules.edit', schedule_uuid=schedule.uuid) }}{% elif report %}{{ url_for('schedules.report_new', report_uuid=report.uuid) }}{% else %}{{ url_for('schedules.new', uuid=datamodule.uuid) }}{% endif %}">
+    {{ csrf_field() }}
     <div class="grid">
         <label>Name
             <input type="text" name="name" value="{{ values.name }}" required placeholder="business hours">

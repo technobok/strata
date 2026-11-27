@@ -3,6 +3,7 @@
 import functools
 from collections.abc import Callable
 from typing import Any, NoReturn
+from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
@@ -10,6 +11,7 @@ from flask import (
     current_app,
     flash,
     g,
+    make_response,
     redirect,
     render_template,
     request,
@@ -109,7 +111,24 @@ def writer_required(view: Callable[..., Any]) -> Callable[..., Any]:
 
 @bp.app_errorhandler(403)
 def _forbidden(exc: HTTPException) -> tuple[str, int]:
+    if request.headers.get("HX-Request"):
+        return str(exc.description), 403  # app.js shows it in the swap-error box
     return render_template("forbidden.html", message=exc.description), 403
+
+
+@bp.after_app_request
+def _login_redirect_for_htmx(response: Response) -> Response:
+    """An HTMX request sent to the login page (the session ended) takes the whole
+    page there: swapping the login page into a fragment would show nothing useful."""
+    if (
+        request.headers.get("HX-Request")
+        and response.status_code in (301, 302, 303, 307, 308)
+        and urlsplit(response.location or "").path == url_for("auth.login")
+    ):
+        redirect_to = make_response("", 200)
+        redirect_to.headers["HX-Redirect"] = response.location or url_for("auth.login")
+        return redirect_to
+    return response
 
 
 @bp.route("/login")

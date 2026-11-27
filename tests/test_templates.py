@@ -16,7 +16,22 @@ def test_only_flash_messages_use_the_flash_class() -> None:
         for path in TEMPLATES.rglob("*.html")
         if re.search(r'class="[^"]*\bflash\b', path.read_text())
     )
-    assert users == ["base.html"]
+    assert users == ["_flash.html"]  # base.html includes it; fragments include it OOB
+
+
+def test_every_post_form_carries_the_csrf_token() -> None:
+    """A POST form without {{ csrf_field() }} is refused (services/csrf.py) when the
+    browser has no JavaScript to add the header."""
+    missing = []
+    for path in sorted(TEMPLATES.rglob("*.html")):
+        text = path.read_text()
+        for match in re.finditer(r"<form\b[^>]*>", text, re.S | re.I):
+            if re.search(r'method\s*=\s*"?post', match.group(0), re.I):
+                body = text[match.end() : text.find("</form>", match.end())]
+                if "csrf_field()" not in body:
+                    line = text[: match.start()].count("\n") + 1
+                    missing.append(f"{path.relative_to(TEMPLATES)}:{line}")
+    assert missing == []
 
 
 def test_a_build_error_stays_on_the_page(strata: Strata) -> None:
@@ -61,8 +76,11 @@ def test_confirms_are_data_confirm() -> None:
 def test_post_button_asks_with_data_confirm(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
     page = strata.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
+    with strata.client.session_transaction() as sess:
+        token = sess["csrf_token"]
     assert (
         f'<form method="post" action="/datamodules/{dm_uuid}/delete" '
         'data-confirm="Delete this datamodule and all its versions?">'
+        f'<input type="hidden" name="csrf_token" value="{token}">'
         '<button type="submit" class="outline secondary">Delete</button></form>'
     ) in page

@@ -9,6 +9,7 @@
 </hgroup>
 
 <form method="post">
+    {{ csrf_field() }}
     <label for="name">Name</label>
     <input type="text" id="name" name="name" required
            value="{{ form_values.get('name') or (connection.name if connection else '') }}"
