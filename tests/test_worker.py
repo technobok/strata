@@ -105,7 +105,8 @@ def test_one_running_job_per_datamodule_and_queues_are_separate(queued: Strata) 
     a = queued.new_datamodule(path="a")
     b = queued.new_datamodule(path="b")
     resp = queued.client.post(
-        f"/datamodules/{b}/edit", data={"path": "b", "build_script": "", "build_queue": "long"}
+        f"/datamodules/{b}/edit",
+        data={"path": "b", "build_script": "SELECT 1", "build_queue": "long"},
     )
     assert resp.status_code == 302
     job_a = _enqueue(queued, a, force=True)

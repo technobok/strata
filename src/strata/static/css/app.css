@@ -519,6 +519,15 @@ table.reads td code {
     white-space: pre-line;
 }
 
+/* A note that stays (not .flash): nothing to build, a path to rename. */
+.notice {
+    padding: 0.5rem 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--pico-secondary);
+    border-radius: var(--pico-border-radius);
+    font-size: 0.9rem;
+}
+
 /* Report freshness: stale / failed-refresh notice (not .flash: those auto-dismiss) */
 .freshness-banner {
     padding: 0.5rem 1rem;

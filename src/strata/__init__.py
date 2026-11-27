@@ -185,9 +185,11 @@ def _build_app(app: Flask) -> Flask:
 
     read_audit.init_app(app)
 
-    from strata.services import access
+    from strata.services import access, datamodule_service
 
     app.jinja_env.globals.update(
+        nothing_to_build=datamodule_service.nothing_to_build,
+        NOTHING_TO_BUILD=datamodule_service.NOTHING_TO_BUILD,
         can_own=access.can_own,
         can_view=access.can_view,
         is_writer=access.is_writer,

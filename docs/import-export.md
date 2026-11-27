@@ -69,7 +69,7 @@ recipients = ['asiap\pawe', 'masterdataau']
 
 | Key | Meaning |
 |---|---|
-| `path` | Required. Which datamodule this is: an existing one is updated, otherwise one is made. |
+| `path` | Required. Which datamodule this is: an existing one is updated, otherwise one is made (a new path must follow the [path rules](index.md#paths)). |
 | `description`, `script` | As in the datamodule's form. |
 | `tags` | Its [tags](index.md#the-pieces), all of them. A tag that does not exist yet is made. |
 | `ttl_seconds` | Seconds, or `"never"`. See [Freshness](freshness.md#ttl). |
@@ -166,7 +166,7 @@ Options:
 |---|---|
 | `--dry-run` | Checks every file and prints what would change; changes nothing. One difference from a real run: a dependency on a datamodule an earlier file makes is noted, not checked. |
 | `--prune` | Also removes what a file does not list (see above). |
-| `--build` | Queues a build of each datamodule made or changed, so a broken script shows up now instead of at its first scheduled run. Its failure is not mailed (a manual build's never is). |
+| `--build` | Queues a build of each datamodule made or changed, so a broken script shows up now instead of at its first scheduled run. Its failure is not mailed (a manual build's never is). A datamodule with [nothing to build](build-scripts.md#nothing-to-build) is skipped, with a note (in a dry run too). |
 | `--only 'checks/*'` | Only the files whose `path` matches. |
 | `--as NAME` | Recorded as who made or changed them (default `strata-admin`). |
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+import apsw
 from flask import (
     Blueprint,
     flash,
@@ -242,6 +243,14 @@ def _parse_tags() -> tuple[list[int] | None, str | None]:
         return None, str(exc)
 
 
+def _path_race_error(exc: apsw.ConstraintError, path: str) -> str:
+    """Another save took ``path`` after it was checked: the database's UNIQUE refused
+    this one, and the form says the path is taken. Any other constraint is a bug."""
+    if "datamodule.path" not in str(exc):
+        raise exc
+    return authoring.path_taken(path, path)
+
+
 @bp.route("/new", methods=["GET", "POST"])
 @writer_required
 def new() -> str | Response:
@@ -258,10 +267,8 @@ def new() -> str | Response:
             lists if lists is not None else (access.form_owners(None), access.form_viewers(None))
         )
 
-        if not path:
-            error = "Path is required."
-        elif Datamodule.get_by_path(path) is not None:
-            error = f"A datamodule with path '{path}' already exists."
+        if path_error := authoring.path_problem(path):
+            error = path_error
         elif ttl_error:
             error = ttl_error
         elif tags_error:
@@ -269,15 +276,19 @@ def new() -> str | Response:
         elif access_error or (access_error := _stays_owner(owners)):
             error = access_error
         else:
-            dm = Datamodule.create(
-                path=path,
-                created_by=g.user.username,
-                description=description,
-                build_script=build_script,
-                ttl_seconds=ttl,
-                owners=owners,
-                viewers=viewers,
-            )
+            try:
+                dm = Datamodule.create(
+                    path=path,
+                    created_by=g.user.username,
+                    description=description,
+                    build_script=build_script,
+                    ttl_seconds=ttl,
+                    owners=owners,
+                    viewers=viewers,
+                )
+            except apsw.ConstraintError as exc:
+                error = _path_race_error(exc, path)
+        if error is None:
             # Its Excel link exists from the start (the Reports table and every
             # report's Use in Excel box show it), and its alert list names the admins.
             ApiKey.ensure_excel_link(dm.id, g.user.username)
@@ -318,11 +329,8 @@ def edit(uuid: str) -> str | Response:
         if lists is not None and access_error is None:
             access_error = _stays_owner(lists[0]) or _inputs_allow(dm, lists[0])
 
-        existing = Datamodule.get_by_path(path)
-        if not path:
-            error = "Path is required."
-        elif existing is not None and existing.id != dm.id:
-            error = f"A datamodule with path '{path}' already exists."
+        if path_error := authoring.path_problem(path, dm):
+            error = path_error
         elif retention_error:
             error = retention_error
         elif ttl_error:
@@ -337,17 +345,21 @@ def edit(uuid: str) -> str | Response:
             error = access_error
         else:
             script_changed = build_script != dm.build_script
-            dm.update(
-                modified_by=g.user.username,
-                path=path,
-                description=description,
-                build_script=build_script,
-                ttl_seconds=ttl,
-                retention_kind=retention_kind,
-                retention_count=retention_count,
-                retention_age_seconds=retention_age,
-                build_queue=build_queue_name,
-            )
+            try:
+                dm.update(
+                    modified_by=g.user.username,
+                    path=path,
+                    description=description,
+                    build_script=build_script,
+                    ttl_seconds=ttl,
+                    retention_kind=retention_kind,
+                    retention_count=retention_count,
+                    retention_age_seconds=retention_age,
+                    build_queue=build_queue_name,
+                )
+            except apsw.ConstraintError as exc:
+                error = _path_race_error(exc, path)
+        if error is None:
             if alerts is not None and alerts != (dm.alert_recipients, dm.stale_alert_seconds):
                 dm.set_alerts(*alerts)
             if lists is not None and lists != (dm.owners, dm.viewers):
@@ -404,6 +416,7 @@ def edit(uuid: str) -> str | Response:
     return render_template(
         "datamodules/edit.html",
         datamodule=dm,
+        path_problem=authoring.existing_path_problem(dm),
         reports=reports,
         checks=ReportCheck.for_datamodule(dm.id),
         report_by_id={r.id: r for r in reports},
@@ -691,7 +704,13 @@ def build(uuid: str) -> Response:
     # "Build with all dependencies" also force-rebuilds every dependency;
     # a plain build refreshes only the stale ones.
     cascade = request.form.get("cascade") == "1"
-    job = build_queue.request_build(dm, f"manual:{g.user.username}", force=True, cascade=cascade)
+    try:
+        job = build_queue.request_build(
+            dm, f"manual:{g.user.username}", force=True, cascade=cascade
+        )
+    except datamodule_service.NothingToBuild as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("datamodules.edit", uuid=dm.uuid))
     if job.status == "done":
         flash("Build finished.", "success")
     elif job.status == "failed":

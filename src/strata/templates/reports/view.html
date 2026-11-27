@@ -16,6 +16,7 @@
     <a href="{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}" role="button" class="outline small">Edit</a>
     <a href="{{ url_for('formatting.page', report_uuid=report.uuid) }}" role="button" class="outline small">Format</a>
     {% endif %}
+    {% if not nothing_to_build(datamodule) %}
     {% if can_own(datamodule) and not pinned_version %}
     <form method="post" action="{{ url_for('runs.run_now', report_uuid=report.uuid) }}"
           title="Run with these arguments and save the rows">
@@ -27,7 +28,11 @@
           title="Rebuild this report's data now">
         <button type="submit" class="outline small">Build now</button>
     </form>
+    {% endif %}
 </div>
+{% if nothing_to_build(datamodule) %}
+<p class="notice nothing-to-build">{{ NOTHING_TO_BUILD }} This report shows the data the datamodule has, and it never changes{{ help_link('build-scripts', 'nothing-to-build') }}.</p>
+{% endif %}
 {% if can_own(datamodule) and report.presentation_problem %}
 {# Owners only: what in the formatting no longer fits the data (found after a build or
    a change to the SQL). Those parts are skipped; the report still shows. #}

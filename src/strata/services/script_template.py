@@ -22,6 +22,7 @@ The rendered text is what runs and what the version keeps as its script.
 Errors name the template line. A script without ``{{``/``{%`` is untouched.
 """
 
+import re
 import traceback
 from collections.abc import Mapping
 from pathlib import Path
@@ -42,6 +43,17 @@ class ScriptTemplateError(RuntimeError):
 
 def is_template(script: str) -> bool:
     return "{{" in script or "{%" in script
+
+
+# What a script may hold and still build nothing: SQL comments (-- and /* */),
+# Jinja comments, and {% raw %} / {% endraw %} around commented-out SQL.
+_NOTHING = re.compile(r"\{%-?\s*(?:end)?raw\s*-?%\}|--[^\n]*|/\*.*?\*/|\{#.*?#\}", re.S)
+
+
+def is_empty_script(script: str) -> bool:
+    """True when only whitespace and comments are left: nothing to build (user,
+    2026-11-27). No build is queued for such a datamodule and nothing alerts."""
+    return not _NOTHING.sub("", script).strip()
 
 
 def sqlstr(value: Any) -> str:

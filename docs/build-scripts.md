@@ -27,6 +27,22 @@ Each version keeps the script it was built from: **script** in its row of the
 datamodule's **Versions** table shows it (for a Jinja script, the rendered text that
 ran).
 
+## Nothing to build
+
+A script that is empty, or holds only comments (`--` lines, `/* … */` blocks, Jinja
+`{# … #}`, and `{% raw %}` / `{% endraw %}` around commented-out SQL), has **nothing
+to build**. Strata then:
+
+- queues no build: the **Build** buttons are replaced by a note, and a schedule of
+  it, a stale read and `strata-admin import --build` skip it;
+- saves no run of its reports (**Run now** and **Save a run** are gone, and their
+  schedules are skipped);
+- fails nothing and sends no alert.
+
+Its reports show the data it already has, if it was built before, and never
+change. Never built, they say *nothing to build*. A check imported switched off (all
+of its SQL commented out) stays this way until someone writes its script.
+
 ## Source files
 
 Upload files on the datamodule page (Excel, CSV, Parquet, JSON, …), then refer to

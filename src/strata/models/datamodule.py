@@ -121,6 +121,21 @@ class Datamodule:
         return Datamodule._from_row(row) if row else None
 
     @staticmethod
+    def get_by_path_nocase(path: str) -> list[Datamodule]:
+        """The datamodules whose path is ``path`` ignoring case (twins from before the
+        path rules can be several)."""
+        rows = (
+            get_db()
+            .execute(
+                f"SELECT {Datamodule._COLUMNS} FROM datamodule WHERE LOWER(path) = LOWER(?) "
+                "ORDER BY path",
+                (path.strip(),),
+            )
+            .fetchall()
+        )
+        return [Datamodule._from_row(row) for row in rows]
+
+    @staticmethod
     def get_all() -> list[Datamodule]:
         db = get_db()
         rows = db.execute(f"SELECT {Datamodule._COLUMNS} FROM datamodule ORDER BY path").fetchall()

@@ -343,7 +343,7 @@ def run_due(now: datetime | None = None) -> list[str]:
     from strata.models.datamodule import Datamodule
     from strata.models.report import Report
     from strata.models.schedule import Schedule
-    from strata.services import build_queue
+    from strata.services import build_queue, datamodule_service
 
     now = now or datetime.now(UTC)
     fired: list[str] = []
@@ -361,13 +361,16 @@ def run_due(now: datetime | None = None) -> list[str]:
             continue
         if not schedule.claim_run(now.isoformat(), nxt.isoformat() if nxt else None):
             continue
-        if schedule.action == "email":
-            report = Report.get_by_id(schedule.report_id) if schedule.report_id else None
-            if report is None:
-                continue  # the report went (its schedules cascade); nothing to run
-            build_queue.request_run(dm, report, schedule)
-            fired.append(f"{dm.path}: {report.name}: {schedule.name}")
-        else:
-            build_queue.request_build(dm, f"schedule:{schedule.name}", force=True)
-            fired.append(f"{dm.path}: {schedule.name}")
+        try:
+            if schedule.action == "email":
+                report = Report.get_by_id(schedule.report_id) if schedule.report_id else None
+                if report is None:
+                    continue  # the report went (its schedules cascade); nothing to run
+                build_queue.request_run(dm, report, schedule)
+                fired.append(f"{dm.path}: {report.name}: {schedule.name}")
+            else:
+                build_queue.request_build(dm, f"schedule:{schedule.name}", force=True)
+                fired.append(f"{dm.path}: {schedule.name}")
+        except datamodule_service.NothingToBuild:
+            log.info("schedule %s (%s): nothing to build, skipped", schedule.name, dm.path)
     return fired

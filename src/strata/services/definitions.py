@@ -499,6 +499,8 @@ def _stale_seconds(value: float | str | None) -> int | None:
 def _create(defn: DatamoduleDef, actor: str, out: Outcome) -> Datamodule:
     from strata.models.api_key import ApiKey
 
+    if problem := authoring.path_problem(defn.path):
+        raise AuthoringError(problem)
     _lists(defn)
     dm = Datamodule.create(
         path=defn.path,

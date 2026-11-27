@@ -42,7 +42,11 @@ def request_build(dm: Datamodule, reason: str, force: bool, cascade: bool = Fals
     ``force`` builds even if the live version is fresh (manual, schedule);
     otherwise the job only rebuilds when the datamodule is stale. Stale
     dependencies are refreshed either way; ``cascade`` force-rebuilds them all.
+    Raises NothingToBuild, queueing nothing, when the script is empty or only
+    comments.
     """
+    if datamodule_service.nothing_to_build(dm):
+        raise datamodule_service.NothingToBuild(datamodule_service.NOTHING_TO_BUILD)
     job = BuildJob.enqueue(dm.id, dm.build_queue, reason, force, cascade)
     if inline_mode() and job.status == "queued" and job.claim(inline_worker_id()):
         run_claimed(job)
@@ -53,7 +57,10 @@ def request_build(dm: Datamodule, reason: str, force: bool, cascade: bool = Fals
 
 
 def request_run(dm: Datamodule, report: Report, schedule: Schedule) -> BuildJob:
-    """Queue a scheduled run of ``report`` (each due time is its own job)."""
+    """Queue a scheduled run of ``report`` (each due time is its own job). Raises
+    NothingToBuild, queueing nothing, when the script is empty or only comments."""
+    if datamodule_service.nothing_to_build(dm):
+        raise datamodule_service.NothingToBuild(datamodule_service.NOTHING_TO_BUILD)
     job = BuildJob.enqueue_run(
         dm.id, dm.build_queue, f"schedule:{schedule.name}", report.id, schedule.id
     )
@@ -91,7 +98,7 @@ def run_claimed(job: BuildJob) -> None:
                 dm, job.reason, dm.ttl_seconds, run=datamodule_service.BuildRun(auto=True)
             )
             job.finish("done" if version.id != before else "skipped", version_id=version.id)
-    except datamodule_service.BackoffError as exc:
+    except (datamodule_service.BackoffError, datamodule_service.NothingToBuild) as exc:
         job.finish("skipped", error=str(exc))
     except Exception as exc:
         log.warning("build job %s for %s failed: %s", job.id, dm.path, exc)
@@ -111,6 +118,7 @@ class Served:
     stale: bool = False  # older than the TTL: a rebuild is pending or failing
     rebuilding: bool = False  # a rebuild is queued or running
     failure: str | None = None  # why the data could not be refreshed, if it failed
+    nothing_to_build: bool = False  # the script is empty or only comments
 
 
 def max_wait_seconds() -> float:
@@ -140,6 +148,8 @@ def servable_version(dm: Datamodule, effective_ttl: int | None) -> Served:
     live = datamodule_service.live_version(dm)
     if live is not None and not datamodule_service.is_stale(dm, live, effective_ttl):
         return Served(live)
+    if datamodule_service.nothing_to_build(dm):
+        return Served(live, nothing_to_build=True)  # what it has is all it will have
     if datamodule_service.in_backoff(dm):
         return Served(live, stale=True, failure=dm.last_build_error)
 

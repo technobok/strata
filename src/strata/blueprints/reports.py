@@ -211,16 +211,19 @@ def _not_built_yet(
     served: build_queue.Served,
     ext: str,
 ) -> FlaskResponse | str:
-    """Nothing has ever been built: a self-refreshing page, or 503 for data."""
+    """Nothing has ever been built: a self-refreshing page, or 503 for data (no
+    Retry-After when the script has nothing to build: retrying cannot help)."""
+    retry = {} if served.nothing_to_build else {"Retry-After": "30"}
     if ext == "html":
         html = render_template("reports/building.html", report=report, datamodule=dm, served=served)
-        return FlaskResponse(html, status=503, headers={"Retry-After": "30"})
-    message = (
-        f"The data for this report could not be built: {served.failure}"
-        if served.failure
-        else "The data for this report is still being built; retry shortly."
-    )
-    return FlaskResponse(message, status=503, headers={"Retry-After": "30"})
+        return FlaskResponse(html, status=503, headers=retry)
+    if served.nothing_to_build:
+        message = f"{datamodule_service.NOTHING_TO_BUILD} This report has no data."
+    elif served.failure:
+        message = f"The data for this report could not be built: {served.failure}"
+    else:
+        message = "The data for this report is still being built; retry shortly."
+    return FlaskResponse(message, status=503, headers=retry)
 
 
 TWO_KEYS = (
@@ -421,7 +424,11 @@ def build_now(report_uuid: str) -> WerkzeugResponse:
         forbid(NOT_A_VIEWER)
     if dm.access_lock:
         forbid(f"{access.LOCKED} Its owners rebuild it from its page once it is fixed.")
-    job = build_queue.request_build(dm, f"manual:{g.user.username}", force=True)
+    try:
+        job = build_queue.request_build(dm, f"manual:{g.user.username}", force=True)
+    except datamodule_service.NothingToBuild as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
     if job.status == "done":
         flash("Build finished.", "success")
     elif job.status == "failed":

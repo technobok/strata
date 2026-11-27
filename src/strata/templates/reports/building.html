@@ -3,7 +3,7 @@
 {% block title %}{{ report.name }} — Strata{% endblock %}
 
 {% block head %}
-{% if not served.failure %}<meta http-equiv="refresh" content="5">{% endif %}
+{% if not served.failure and not served.nothing_to_build %}<meta http-equiv="refresh" content="5">{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -11,7 +11,11 @@
     <h1>{{ report.name }}</h1>
     <p>{% if can_own(datamodule) %}<a href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">{{ datamodule.path }}</a>{% else %}{{ datamodule.path }}{% endif %}</p>
 </hgroup>
-{% if served.failure %}
+{% if served.nothing_to_build %}
+<article class="freshness-banner nothing-to-build">
+    {{ NOTHING_TO_BUILD }} This report has no data until its datamodule's script builds something{{ help_link('build-scripts', 'nothing-to-build') }}.
+</article>
+{% elif served.failure %}
 <article class="freshness-banner freshness-failed">
     This report's data has not been built yet, and the last attempt failed: {{ served.failure }}
 </article>

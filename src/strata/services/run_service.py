@@ -157,6 +157,10 @@ def run_job(job: BuildJob) -> ReportRun | None:
     if report is None or dm is None:
         job.finish("failed", error="the report or its datamodule was deleted")
         return None
+    if datamodule_service.nothing_to_build(dm):
+        # Its script was emptied after the run was queued: no run, no mail.
+        job.finish("skipped", error=datamodule_service.NOTHING_TO_BUILD)
+        return None
     schedule = Schedule.get_by_id(job.schedule_id) if job.schedule_id is not None else None
     version, note = version_inline(report, dm)
     result = run(

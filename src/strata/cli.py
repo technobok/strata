@@ -230,6 +230,17 @@ def init_db_command() -> None:
             click.echo(f"Named the access and alert lists of {frozen} datamodule(s).")
     except Exception as exc:  # noqa: BLE001
         click.echo(f"Could not name the datamodules' lists: {exc}", err=True)
+    # Paths saved before the path rules keep working; list them until renamed.
+    try:
+        from strata import create_app
+        from strata.services import authoring
+
+        with create_app().app_context():
+            breakers = authoring.path_rule_breakers()
+        for dm, problem in breakers:
+            click.echo(f"Rename datamodule {dm.path}: {problem}")
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"Could not check the datamodules' paths: {exc}", err=True)
     click.echo("Database initialized.")
 
 
@@ -333,18 +344,24 @@ def import_command(
     in it). Each file is all or nothing; see the help page 'Import and export'."""
     from strata import create_app
     from strata.models.datamodule import Datamodule
-    from strata.services import build_queue, definitions
+    from strata.services import build_queue, datamodule_service, definitions, script_template
 
     defs, unreadable = definitions.read_files(paths)
     if only:
         defs = [d for d in defs if fnmatch.fnmatchcase(d.path, only)]
     with create_app().app_context():
         outcomes = definitions.import_definitions(defs, actor, dry_run=dry_run, prune=prune)
-        if build and not dry_run:
-            for o in outcomes:
-                dm = Datamodule.get_by_uuid(o.datamodule_uuid) if o.datamodule_uuid else None
-                if dm is not None and o.action in ("create", "update"):
-                    build_queue.request_build(dm, f"manual:{actor}", force=True)
+        by_path = {d.path: d for d in defs}
+        for o in outcomes if build else []:
+            if o.refused is not None or o.action not in ("create", "update"):
+                continue
+            dm = Datamodule.get_by_path(o.path)
+            given = by_path[o.path].script
+            script = given if given is not None else (dm.build_script if dm else "")
+            if script_template.is_empty_script(script):
+                o.notes.append(f"not built: {datamodule_service.NOTHING_TO_BUILD}")
+            elif dm is not None and not dry_run:
+                build_queue.request_build(dm, f"manual:{actor}", force=True)
 
     for source, reason in unreadable:
         click.echo(f"REFUSED {source}: {reason}")

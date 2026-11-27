@@ -20,6 +20,10 @@
 <article class="error-box">Last build error: {{ datamodule.last_build_error }}</article>
 {% endif %}
 
+{% if path_problem %}
+<p class="notice path-problem"><strong>Rename this datamodule:</strong> {{ path_problem }} The path was saved before the path rules{{ help_link('index', 'paths') }} and keeps working until it is changed.</p>
+{% endif %}
+
 {% if error %}<div class="error-box datamodule-error">Not saved: {{ error }}</div>{% endif %}
 <form method="post"
       action="{% if datamodule %}{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}{% else %}{{ url_for('datamodules.new') }}{% endif %}">
@@ -109,7 +113,11 @@
 </form>
 
 {% if datamodule %}
+{% if nothing_to_build(datamodule) %}
+<p class="notice nothing-to-build">{{ NOTHING_TO_BUILD }} Nothing is queued, no schedule builds it and nothing alerts; its reports have no data until the script builds something{{ help_link('build-scripts', 'nothing-to-build') }}.</p>
+{% endif %}
 <div class="actions">
+    {% if not nothing_to_build(datamodule) %}
     <form method="post" action="{{ url_for('datamodules.build', uuid=datamodule.uuid) }}">
         <button type="submit" class="outline" title="Rebuild this datamodule; dependencies are rebuilt only if stale">Build now</button>
     </form>
@@ -118,6 +126,7 @@
         <input type="hidden" name="cascade" value="1">
         <button type="submit" class="outline" title="Rebuild every dependency (all the way down, each once), then this datamodule">Build with all dependencies</button>
     </form>
+    {% endif %}
     {% endif %}
     <a href="{{ url_for('datamodules.reads', uuid=datamodule.uuid) }}" role="button" class="outline" title="Who read its reports, runs, keys and files">Reads</a>
     {{ post_button(url_for('datamodules.delete', uuid=datamodule.uuid), 'Delete', 'outline secondary', confirm='Delete this datamodule and all its versions?') }}

@@ -8,7 +8,7 @@ export links as a live report.
 from urllib.parse import urlencode
 from uuid import UUID
 
-from flask import Blueprint, Response, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, flash, g, redirect, render_template, request, url_for
 from werkzeug.exceptions import NotFound
 from werkzeug.wrappers import Response as WerkzeugResponse
 
@@ -22,6 +22,7 @@ from strata.models.report_check import ReportCheck
 from strata.models.report_run import ReportRun
 from strata.services import (
     access,
+    datamodule_service,
     query_filter,
     read_audit,
     report_service,
@@ -71,6 +72,9 @@ def run_now(report_uuid: str) -> WerkzeugResponse:
     report, dm = resolved
     if dm.access_lock:
         forbid(access.LOCKED)
+    if datamodule_service.nothing_to_build(dm):
+        flash(datamodule_service.NOTHING_TO_BUILD, "error")
+        return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
     names = {a.name for a in ReportArg.get_for_report(report.id)}
     arg_values: dict[str, list[str]] = {}
     for key, value in request.form.items(multi=True):

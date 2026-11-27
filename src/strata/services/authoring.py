@@ -8,6 +8,7 @@ says why it refuses, so both front ends refuse the same things in the same words
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -37,6 +38,73 @@ from strata.services.template_service import ALIAS_RE
 
 class AuthoringError(ValueError):
     """A save is refused; the message is shown to the author as it is."""
+
+
+# ---------------------------------------------------------------------------
+# Datamodule paths
+# ---------------------------------------------------------------------------
+
+_PATH_CHAR = re.compile(r"[A-Za-z0-9_.-]")
+PATH_RULE = (
+    "a path is parts of letters, digits, '_', '-' and '.' separated by single '/', "
+    "for example finance/monthly"
+)
+
+
+def path_rule_problem(path: str) -> str | None:
+    """What breaks the path rules (user, 2026-11-27): parts of letters, digits,
+    ``_``, ``-`` and ``.`` separated by single ``/``; no spaces, no empty part, no
+    ``/`` at either end, no ``.`` or ``..`` part. Paths do not touch storage; the
+    rules keep export folders, folder links and ``--only`` patterns unambiguous."""
+    if not path:
+        return "Path is required."
+    if any(ch.isspace() for ch in path):
+        return f"Path: no spaces ({PATH_RULE})."
+    if path.startswith("/") or path.endswith("/"):
+        return f"Path: no '/' at the start or the end ({PATH_RULE})."
+    parts = path.split("/")
+    if "" in parts:
+        return f"Path: one '/' between parts, never two ({PATH_RULE})."
+    if any(part in (".", "..") for part in parts):
+        return f"Path: no part may be '.' or '..' ({PATH_RULE})."
+    bad = sorted({ch for ch in path if ch != "/" and not _PATH_CHAR.fullmatch(ch)})
+    if bad:
+        shown = " ".join(repr(ch) for ch in bad)
+        return f"Path: {shown} cannot be used ({PATH_RULE})."
+    return None
+
+
+def path_taken(other: str, path: str) -> str:
+    same = "" if other == path else " (paths are the same ignoring case)"
+    return f"A datamodule with path '{other}' already exists{same}."
+
+
+def path_problem(path: str, dm: Datamodule | None = None) -> str | None:
+    """Why ``path`` (stripped) cannot be saved for ``dm`` (None: a new datamodule).
+    A datamodule keeps its own path, even one from before the rules."""
+    if dm is not None and path == dm.path:
+        return None
+    problem = path_rule_problem(path)
+    if problem:
+        return problem
+    others = [d for d in Datamodule.get_by_path_nocase(path) if dm is None or d.id != dm.id]
+    return path_taken(others[0].path, path) if others else None
+
+
+def existing_path_problem(dm: Datamodule) -> str | None:
+    """Why a saved path breaks today's rules (made before them): shown to its owners
+    and listed by ``strata-admin init-db`` until it is renamed."""
+    problem = path_rule_problem(dm.path)
+    if problem:
+        return problem
+    twins = [d.path for d in Datamodule.get_by_path_nocase(dm.path) if d.id != dm.id]
+    if twins:
+        return f"Path: the same ignoring case as {', '.join(twins)}."
+    return None
+
+
+def path_rule_breakers() -> list[tuple[Datamodule, str]]:
+    return [(dm, p) for dm in Datamodule.get_all() if (p := existing_path_problem(dm))]
 
 
 # ---------------------------------------------------------------------------

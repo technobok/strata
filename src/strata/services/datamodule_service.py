@@ -61,6 +61,18 @@ class DatamoduleGone(RuntimeError):
     """The datamodule was deleted while a build waited for it or ran."""
 
 
+NOTHING_TO_BUILD = "Nothing to build: the build script is empty or only comments."
+
+
+class NothingToBuild(RuntimeError):
+    """The build script is empty or only comments (user, 2026-11-27): no build is
+    queued or run, nothing fails and nothing alerts."""
+
+
+def nothing_to_build(dm: Datamodule) -> bool:
+    return script_template.is_empty_script(dm.build_script)
+
+
 def _iso(dt: datetime) -> str:
     return dt.isoformat()
 
@@ -411,14 +423,24 @@ def _resolve_dependencies(
             raise RuntimeError(f"dependency '{dep.local_name}': datamodule was deleted")
         if dep_dm.id in chain:
             raise RuntimeError(f"dependency cycle detected via '{dep_dm.path}'")
-        if run.cascade:
-            dep_version = run.built.get(dep_dm.id) or build_datamodule(
-                dep_dm, f"dependency:{dm.path} (all)", _stack=chain, run=run
-            )
-        else:
-            dep_version = ensure_fresh(
-                dep_dm, f"dependency:{dm.path}", dep_dm.ttl_seconds, _stack=chain, run=run
-            )
+        try:
+            if run.cascade:
+                dep_version = run.built.get(dep_dm.id) or build_datamodule(
+                    dep_dm, f"dependency:{dm.path} (all)", _stack=chain, run=run
+                )
+            else:
+                dep_version = ensure_fresh(
+                    dep_dm, f"dependency:{dm.path}", dep_dm.ttl_seconds, _stack=chain, run=run
+                )
+        except NothingToBuild:
+            # Its script builds nothing: the data it has is the data it will have.
+            kept = live_version(dep_dm)
+            if kept is None:
+                raise RuntimeError(
+                    f"dependency '{dep.local_name}': '{dep_dm.path}' has nothing to build "
+                    "(its build script is empty or only comments), so it has no data"
+                ) from None
+            dep_version = kept
         # Read after any rebuild above: that build may have locked (or unlocked) it.
         current = Datamodule.get_by_id(dep_dm.id)
         if current is not None and current.access_lock:
@@ -570,6 +592,8 @@ def _build_leased(
     datamodule.build_status and re-raises. ``_stack`` carries the datamodule ids
     already building in this chain, for cycle detection.
     """
+    if nothing_to_build(dm):
+        raise NothingToBuild(NOTHING_TO_BUILD)  # before anything is recorded
     chain = _stack | {dm.id}
     base = _ensure_dirs(dm.uuid)
     with transaction() as cur:

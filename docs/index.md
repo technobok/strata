@@ -68,6 +68,20 @@ short while for it, and otherwise serves the previous version marked as stale. A
 build that fails leaves the previous version live, and the datamodule's alert list
 hears about it. See [Freshness and builds](freshness.md#alerts).
 
+## Paths
+
+A datamodule's **path**, such as `finance/monthly`, names it on every page. It is
+parts of letters, digits, `_`, `-` and `.`, separated by single `/`: no spaces, no
+empty part, no `/` at the start or the end, and no part that is `.` or `..`. Two
+datamodules cannot have the same path, ignoring case (`Finance/Monthly` and
+`finance/monthly` clash).
+
+A path is only a name: renaming a datamodule moves nothing on disk, and its reports'
+links and Excel links keep working (they use ids). The rules keep folder views,
+exported files and `--only 'checks/*'` patterns unambiguous. A path saved before the
+rules keeps working; its owners see **Rename this datamodule** on its page, and
+`strata-admin init-db` lists it, until it is changed.
+
 ## Deleting a datamodule
 
 **Delete** on a datamodule's page removes all of it at once: its reports and their
