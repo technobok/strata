@@ -263,8 +263,3 @@ class Datamodule:
         assert column in ("failure_alerted_at", "stale_alerted_at")
         with transaction() as cur:
             cur.execute(f"UPDATE datamodule SET {column} = ? WHERE id = ?", (when, self.id))
-
-    def delete(self) -> bool:
-        with transaction() as cursor:
-            cursor.execute("DELETE FROM datamodule WHERE id = ?", (self.id,))
-            return cursor.execute("SELECT changes()").fetchone()[0] > 0  # type: ignore[index]

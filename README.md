@@ -79,7 +79,7 @@ strata-admin reconcile --dry-run    # report what would be removed
 strata-admin reconcile              # prune + sweep
 ```
 
-Reconcile enforces retention across all datamodules and sweeps orphaned datamodule directories (left behind by deletes), stale `tmp/` files from crashed builds, and version files with no database row. A live version whose file is missing is only ever warned about.
+Reconcile enforces retention across all datamodules and sweeps orphaned datamodule directories (a delete removes its directory at once; reconcile catches one it could not), stale `tmp/` files from crashed builds, and version files with no database row. A live version whose file is missing is only ever warned about.
 
 ### Sandbox notes for operators
 
@@ -298,6 +298,8 @@ strata-admin init-db                  # create / migrate the metadata DB
 strata-admin adopt-prepivot [--dry-run]  # replace a pre-datamodule DB (old file kept)
 strata-admin config list|get|set|export
 strata-admin reconcile [--dry-run]    # retention + orphaned-file sweep + dead builds
+strata-admin import|export ...        # definition files (help: Import and export)
+strata-admin delete --as NAME (PATH...|--only GLOB|--tag TAG) [--dry-run]
 strata-worker [--queue Q]... [--concurrency N] [--once]   # run queued builds
 ```
 

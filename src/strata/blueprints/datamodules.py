@@ -49,9 +49,9 @@ from strata.services import (
     build_queue,
     connection_service,
     datamodule_service,
+    delete_service,
     read_audit,
     report_service,
-    run_service,
     script_template,
 )
 from strata.services.template_service import ALIAS_RE
@@ -707,9 +707,12 @@ def delete(uuid: str) -> Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
-    path = dm.path
-    dm.delete()
-    flash(f"Datamodule '{path}' deleted.", "success")
+    result = delete_service.delete_datamodules([dm], g.user.username)
+    if result.refused:
+        return make_response(
+            render_template("datamodules/delete.html", datamodule=dm, plan=result.plan), 409
+        )
+    flash(f"Datamodule '{dm.path}' deleted.", "success")
     return redirect(url_for("datamodules.index"))
 
 
@@ -864,9 +867,7 @@ def report_delete(report_uuid: str) -> Response:
     if report is None:
         raise NotFound()
     dm = Datamodule.get_by_id(report.datamodule_id)
-    if dm is not None:
-        run_service.delete_files_for_report(report, dm.uuid)  # rows cascade with the report
-    report.delete()
+    delete_service.delete_report(report)
     flash(f"Report '{report.name}' deleted.", "success")
     if dm is None:
         return redirect(url_for("datamodules.index"))

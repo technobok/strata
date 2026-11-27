@@ -54,6 +54,11 @@ LEASE_SECONDS = 60
 HEARTBEAT_SECONDS = 15
 LEASE_POLL_SECONDS = 1.0
 DEAD_BUILD_ERROR = "build stopped: the process running it died or was killed"
+DELETED_ERROR = "the datamodule was deleted"
+
+
+class DatamoduleGone(RuntimeError):
+    """The datamodule was deleted while a build waited for it or ran."""
 
 
 def _iso(dt: datetime) -> str:
@@ -87,7 +92,10 @@ class BuildLease:
                 (token, _iso(now + timedelta(seconds=LEASE_SECONDS)), dm_id, _iso(now)),
             )
             if int(cur.execute("SELECT changes()").fetchone()[0]) == 0:  # type: ignore[index]
-                return None
+                if cur.execute("SELECT 1 FROM datamodule WHERE id = ?", (dm_id,)).fetchone():
+                    return None
+                # Deleted: waiting for its lease would never end.
+                raise DatamoduleGone(DELETED_ERROR)
             # Any row still 'building' belonged to a builder whose lease expired.
             cur.execute(
                 "UPDATE datamodule_version SET status = 'failed', build_ended_at = ?, "
@@ -542,7 +550,7 @@ def build_datamodule(
     try:
         fresh = Datamodule.get_by_id(dm.id)
         if fresh is None:
-            raise RuntimeError("datamodule was deleted")
+            raise DatamoduleGone(DELETED_ERROR)
         version = _build_leased(fresh, triggered_by, _stack, run)
         run.built[dm.id] = version
         return version
@@ -674,18 +682,29 @@ def _build_leased(
             "byte_size = ?, storage_version = ? WHERE id = ?",
             (ended_at, duration_ms, byte_size, storage_version, version.id),
         )
-        cur.execute(
-            "UPDATE datamodule_version SET status = 'superseded' "
-            "WHERE datamodule_id = ? AND id <> ? AND status = 'ready'",
-            (dm.id, version.id),
+        # The version row goes with its datamodule: none = deleted during the build.
+        flipped = int(cur.execute("SELECT changes()").fetchone()[0]) > 0  # type: ignore[index]
+        if flipped:
+            cur.execute(
+                "UPDATE datamodule_version SET status = 'superseded' "
+                "WHERE datamodule_id = ? AND id <> ? AND status = 'ready'",
+                (dm.id, version.id),
+            )
+            cur.execute(
+                "UPDATE datamodule SET live_version_id = ?, build_status = 'ready', "
+                "storage_version = ?, last_build_error = NULL, consecutive_failures = 0, "
+                "retry_after = NULL, access_lock = NULL, valid_until = NULL, modified_at = ? "
+                "WHERE id = ?",
+                (version.id, storage_version, ended_at, dm.id),
+            )
+    if not flipped:
+        final_file.unlink(missing_ok=True)
+        log.warning(
+            "datamodule deleted during its build; version discarded (uuid=%s version=%s)",
+            dm.uuid,
+            version.uuid,
         )
-        cur.execute(
-            "UPDATE datamodule SET live_version_id = ?, build_status = 'ready', "
-            "storage_version = ?, last_build_error = NULL, consecutive_failures = 0, "
-            "retry_after = NULL, access_lock = NULL, valid_until = NULL, modified_at = ? "
-            "WHERE id = ?",
-            (version.id, storage_version, ended_at, dm.id),
-        )
+        raise DatamoduleGone(DELETED_ERROR)
 
     from strata.services import alert_service
 
@@ -717,7 +736,8 @@ def _build_leased(
         log.warning("post-build prune failed (uuid=%s): %s", dm.uuid, exc)
 
     result = DatamoduleVersion.get_by_id(version.id)
-    assert result is not None
+    if result is None:
+        raise DatamoduleGone(DELETED_ERROR)
     log.info("datamodule built (uuid=%s version=%s bytes=%d)", dm.uuid, version.uuid, byte_size)
     return result
 
@@ -783,7 +803,7 @@ def ensure_fresh(
         # Re-read under the lease: the builder we waited for may have rebuilt it.
         fresh = Datamodule.get_by_id(dm.id)
         if fresh is None:
-            raise RuntimeError("datamodule was deleted")
+            raise DatamoduleGone(DELETED_ERROR)
         version = live_version(fresh)
         if version is not None and not _is_stale(fresh, version, effective_ttl):
             return version

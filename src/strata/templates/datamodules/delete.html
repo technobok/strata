@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Delete {{ datamodule.path }} — Strata{% endblock %}
+
+{% block content %}
+<hgroup>
+    <h1>Delete {{ datamodule.path }}</h1>
+    <p><a href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">{{ datamodule.path }}</a></p>
+</hgroup>
+
+{% if plan.blocked_by %}
+<div class="error-box delete-refused">
+    <strong>Not deleted{{ help_link('index', 'deleting-a-datamodule') }}:</strong>
+    <ul>
+        {% for reason in plan.blocked_by %}<li>{{ reason }}</li>{% endfor %}
+    </ul>
+    {% if plan.dependants %}
+    <small>Remove each dependency on its datamodule's page, or delete those datamodules too.</small>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="actions">
+    <a role="button" class="outline secondary" href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">Back</a>
+</div>
+{% endblock %}

@@ -42,8 +42,9 @@ Each row holds:
 - **from where**: the client's address and its browser or program (Excel shows as
   `Microsoft.Data.Mashup`).
 
-A row keeps the names of what it read, so the history stays readable after a key,
-report or datamodule is deleted.
+A row keeps the names of what it read, so the history stays readable after a key
+is deleted. Deleting a report deletes its reads, and deleting a datamodule deletes
+all of its reads: a new datamodule at the same path starts with none.
 
 ## Refused requests
 

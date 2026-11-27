@@ -378,6 +378,8 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
     refused: str | None = None
     datamodule_uuid: str | None = None
+    # Pruned reports' run files: removed once the file's changes are committed.
+    files_to_remove: list[Path] = field(default_factory=list)
 
 
 class _RollBack(Exception):
@@ -424,6 +426,9 @@ def import_definitions(
                 _apply(defn, actor, prune, out, created_in_run if dry_run else set())
                 if dry_run:
                     raise _RollBack
+            from strata.services import delete_service  # it imports this module
+
+            delete_service.remove_files(out.files_to_remove)
         except _RollBack:
             pass
         except (AuthoringError, ScheduleError, DefinitionError) as exc:
@@ -692,9 +697,11 @@ def _apply_reports(
             )
         _apply_schedules(dm, report, rdef.schedules, actor, prune, out)
     if prune:
+        from strata.services import delete_service  # it imports this module
+
         for key, report in existing.items():
             if key not in listed:
-                report.delete()  # its runs' files: strata-admin reconcile sweeps them
+                out.files_to_remove += delete_service.delete_report_rows(report)
                 out.changes.append(f"report '{report.name}' removed")
 
 

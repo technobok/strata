@@ -257,19 +257,19 @@ def prune_runs(dry_run: bool = False, now: datetime | None = None) -> list[str]:
     return lines
 
 
-def delete_files_for_report(report: Report, dm_uuid: str) -> None:
-    """Remove a report's snapshot files (its run rows go with the report row)."""
+def files_for_report(report: Report, dm_uuid: str) -> list[Path]:
+    """A report's snapshot files (its run rows go with the report row)."""
     from strata.db import get_db
 
-    for (relative,) in (
-        get_db()
+    return [
+        datamodule_service.dm_dir(dm_uuid) / str(relative)
+        for (relative,) in get_db()
         .execute(
             "SELECT snapshot_path FROM report_run WHERE report_id = ? AND snapshot_path IS NOT NULL",
             (report.id,),
         )
         .fetchall()
-    ):
-        (datamodule_service.dm_dir(dm_uuid) / str(relative)).unlink(missing_ok=True)
+    ]
 
 
 def orphan_snapshot_files(dm: Datamodule, dry_run: bool) -> list[str]:

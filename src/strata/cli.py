@@ -393,3 +393,65 @@ def export_command(out_dir: Path, only: str | None) -> None:
             click.echo(f"wrote {target}")
             written += 1
     click.echo(f"export: {written} datamodule(s)")
+
+
+@main.command("delete")
+@click.argument("paths", nargs=-1)
+@click.option("--only", default=None, help="Every datamodule whose path matches, e.g. 'checks/*'.")
+@click.option("--tag", default=None, help="Every datamodule with this tag (any case).")
+@click.option("--dry-run", is_flag=True, help="Show what would go and what stops it.")
+@click.option("--as", "actor", required=True, help="Recorded as who deleted them.")
+def delete_command(
+    paths: tuple[str, ...], only: str | None, tag: str | None, dry_run: bool, actor: str
+) -> None:
+    """Delete datamodules and everything of theirs (reports, schedules, runs, keys,
+    files, read-audit rows). Each one's definition file is written to
+    DATA_ROOT/_deleted/<UTC time>/ first. Refused, with nothing deleted, while a
+    datamodule left out depends on one named, or one named is building."""
+    from strata import create_app
+    from strata.models.datamodule import Datamodule
+    from strata.models.tag import Tag
+    from strata.services import delete_service
+
+    if sum(bool(x) for x in (paths, only, tag)) != 1:
+        raise click.UsageError("Name the datamodules one way: PATH..., --only or --tag.")
+    with create_app().app_context():
+        everything = Datamodule.get_all()
+        if paths:
+            by_path = {dm.path: dm for dm in everything}
+            missing = [p for p in paths if p not in by_path]
+            if missing:
+                raise click.ClickException(f"no datamodule {', '.join(missing)}")
+            chosen = [by_path[p] for p in dict.fromkeys(paths)]
+        elif only:
+            chosen = [dm for dm in everything if fnmatch.fnmatchcase(dm.path, only)]
+        else:
+            tags = Tag.by_datamodule()
+            wanted = str(tag).lower()
+            chosen = [
+                dm
+                for dm in everything
+                if any(t.name.lower() == wanted for t in tags.get(dm.id, []))
+            ]
+        if not chosen:
+            click.echo("delete: no datamodule matches")
+            return
+        result = delete_service.delete_datamodules(chosen, actor, dry_run=dry_run)
+
+    plan = result.plan
+    verb = "deleted" if result.deleted else "would delete"
+    click.echo(f"{verb} {len(plan.datamodules)} datamodule(s):")
+    for path in plan.paths:
+        click.echo(f"  {path}")
+    click.echo(f"  with {plan.reports} report(s), {plan.schedules} schedule(s), {plan.runs} run(s)")
+    for key in plan.keys:
+        click.echo(f"  key whose links stop working: {key}")
+    for reason in plan.blocked_by:
+        click.echo(f"REFUSED: {reason}")
+    if result.backup_dir is not None:
+        click.echo(f"definition files kept in {result.backup_dir}")
+    if plan.blocked_by:
+        click.echo("delete: nothing was deleted")
+        sys.exit(1)
+    if dry_run:
+        click.echo("delete: dry run, nothing was deleted")

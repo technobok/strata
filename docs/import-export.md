@@ -147,8 +147,8 @@ The rules:
   was refused.
 - **What a file leaves out stays.** A report you added in the web form is kept when
   the file does not list it. `--prune` removes the reports, schedules, dependencies
-  and connection bindings a file does not list. A removed report's run files are
-  swept by `strata-admin reconcile`.
+  and connection bindings a file does not list. A removed report goes with its runs'
+  files and its read-audit rows.
 - **The file wins for what it lists.** If someone edited a listed report in the web
   form, importing puts the file's version back. A dry run shows it first
   (`update … report 'X'`).
@@ -184,3 +184,29 @@ goes to `FOLDER/checks/baditemdepartment.toml`. Every key is written, so the fil
 imports back unchanged. Not in a file: the data and its versions, runs, API keys,
 the Excel link (a new datamodule gets one, as in the form), uploaded source files
 and the read audit.
+
+## Deleting
+
+```
+strata-admin delete --dry-run --as NAME PATH...
+strata-admin delete --as NAME --only 'checks/*'
+strata-admin delete --as NAME --tag testrunner
+```
+
+Deletes datamodules and everything of theirs, the same way as the Delete button (see
+[How Strata fits together](index.md#deleting-a-datamodule)). Name them one way:
+paths, `--only` with a pattern, or `--tag`. The output lists what goes: the
+datamodules, a count of their reports, schedules and runs, and each key whose links
+stop working. When anything stops the delete it prints `REFUSED:` lines, deletes
+nothing, and exits with 1: for example a datamodule left out that depends on one
+named, or one that is building. `--dry-run` only prints. `--as` is recorded as who
+deleted them.
+
+Each deleted datamodule's definition file is first written to
+`DATA_ROOT/_deleted/<UTC time>/`, with its path as folders, as `export` writes it.
+Nothing removes that folder; delete it by hand when it is no longer wanted. To
+bring a datamodule back, import its file:
+
+```
+strata-admin import --as NAME DATA_ROOT/_deleted/20261127T101500Z
+```

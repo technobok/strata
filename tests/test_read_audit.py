@@ -217,18 +217,28 @@ def test_previews_scripts_and_sources(strata: Strata, sales: tuple[str, str]) ->
     assert preview.kind == "preview" and preview.status == 200
 
 
-def test_rows_outlive_what_they_name(strata: Strata, sales: tuple[str, str]) -> None:
+def test_rows_outlive_a_deleted_key_not_a_deleted_datamodule(
+    strata: Strata, sales: tuple[str, str]
+) -> None:
+    """A row keeps the key's name after the key is deleted; deleting the datamodule
+    deletes its reads (user, 2026-11-27: a delete removes all of it)."""
     dm_uuid, rpt = sales
     token = strata.new_api_key(dm_uuid, name="gone soon")
     strata.client.get(f"/r/{rpt}.csv?key={token}", headers=ANON)
-    strata.client.post(f"/datamodules/reports/{rpt}/delete")
-    strata.client.post(f"/datamodules/{dm_uuid}/delete")
+    with strata.app.app_context():
+        from strata.models.api_key import ApiKey
+
+        dm_id = strata.datamodule(dm_uuid).id
+        key = next(k for k in ApiKey.get_for_datamodule(dm_id) if k.name == "gone soon")
+    strata.client.post(f"/datamodules/apikeys/{key.uuid}/delete")
     [row] = _reads(strata)
     assert (row.key_name, row.report_name, row.datamodule_path) == (
         "gone soon",
         "By region",
         "test/sales",
     )
+    strata.client.post(f"/datamodules/{dm_uuid}/delete")
+    assert _reads(strata) == []
 
 
 def test_a_failed_write_never_breaks_the_response(

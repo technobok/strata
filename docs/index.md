@@ -68,6 +68,28 @@ short while for it, and otherwise serves the previous version marked as stale. A
 build that fails leaves the previous version live, and the datamodule's alert list
 hears about it. See [Freshness and builds](freshness.md#alerts).
 
+## Deleting a datamodule
+
+**Delete** on a datamodule's page removes all of it at once: its reports and their
+formatting, schedules, saved runs, API keys (their Excel links stop working), tags,
+uploaded files, every version and its folder on disk, and its read-audit rows. A
+new datamodule made later at the same path starts empty and inherits nothing.
+
+Before it deletes, Strata writes the datamodule's definition file to
+`DATA_ROOT/_deleted/<UTC time>/` (for example
+`_deleted/20261127T101500Z/checks/baditem.toml`). It stays there until someone
+removes it by hand. `strata-admin import` of that file brings the setup back, and
+the data rebuilds (see [Import and export](import-export.md#deleting)).
+
+A delete is refused, and nothing is deleted, when:
+
+- **another datamodule depends on it.** The page names each one, for example
+  `checks/x uses ref/companies as companies`. Remove that dependency on its
+  datamodule's page, or delete that datamodule too;
+- **it is building or saving a run.** Try again when that has finished.
+
+Its owners and the admins may delete it.
+
 ## Who does what
 
 - **Owners** of a datamodule write its build script and reports in SQL. **Writers**
