@@ -48,7 +48,7 @@ def test_the_page_lists_the_columns_with_their_settings_and_samples(strata: Stra
         in page
     )
     assert 'title="Its first value, plain">1234.50</small>' in page
-    assert re.search(r'name="c-2-hidden" checked', page)  # ItemURL
+    assert re.search(r'name="c-2-show".*?<option value="never" selected', page, re.S)  # ItemURL
     assert "First row: /nav?item=A%201%2F2" in page  # Item's link
     # the preview: the first page with the settings
     assert '<td class="align-center">1,234.50</td>' in page
@@ -83,7 +83,7 @@ def test_saving_sets_the_columns_and_keeps_the_rest(strata: Strata) -> None:
         '[[report.style]]\nwhen = \'"Amount" < 0\'\ncolumns = []\nstyle = "red"\n',
     )
     resp = strata.client.post(
-        _url(rpt), data=_form(Amount={"format": "0.0", "align": "right"}, Path={"hidden": "on"})
+        _url(rpt), data=_form(Amount={"format": "0.0", "align": "right"}, Path={"show": "never"})
     )
     assert resp.status_code == 302 and resp.headers["Location"].endswith(_url(rpt))
     stored = _stored(strata)

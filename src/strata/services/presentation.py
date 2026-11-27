@@ -99,7 +99,8 @@ class ColumnSetting:
     format: str = ""  # an Excel format code; "" = plain
     align: str = "auto"
     total: str = ""  # one of TOTALS; "" = none
-    hidden: bool = False  # hidden on the page and in mail; kept in downloads
+    hidden: bool = False  # Never shown (page, mail); kept in downloads and for links
+    optional: bool = False  # hidden until a viewer shows it; never in mail
     link: str = ""  # a link template; "" = no link
     link_text: str = ""  # a template; "" = the cell's (formatted) value
     new_tab: bool = False
@@ -136,6 +137,16 @@ class Presentation:
     def setting(self, name: str) -> ColumnSetting:
         """The settings of column ``name`` (all defaults when it has none)."""
         return next((c for c in self.columns if c.name == name), ColumnSetting(name))
+
+    def showable(self, names: Sequence[str]) -> list[str]:
+        """The columns a viewer may show (Always and Optional), in the report's order;
+        Never (``hidden``) columns are only in downloads and link templates."""
+        return [n for n in names if not self.setting(n).hidden]
+
+    def shown_by_default(self, names: Sequence[str]) -> list[str]:
+        """The Always columns: what the page shows until a viewer changes it, and
+        what mail shows."""
+        return [n for n in self.showable(names) if not self.setting(n).optional]
 
     def to_dict(self) -> dict[str, Any]:
         n = self.normalised()
@@ -208,6 +219,7 @@ def column_from_dict(data: Any, where: str) -> ColumnSetting:
         align=_text(data, "align", where) or "auto",
         total=_text(data, "total", where),
         hidden=_flag(data, "hidden", where),
+        optional=_flag(data, "optional", where),
         link=_text(data, "link", where),
         link_text=_text(data, "link_text", where),
         new_tab=_flag(data, "new_tab", where),
@@ -366,6 +378,8 @@ def _check_column(
 ) -> None:
     """``duck_type``/``names`` None: the columns are not known yet."""
     here = f"column:{c.name}"
+    if c.hidden and c.optional:
+        bad(f"{here}:show", f"{c.name}: shown always, optionally or never, not hidden and optional")
     if c.format:
         try:
             if duck_type is None:

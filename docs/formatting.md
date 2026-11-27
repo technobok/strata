@@ -1,8 +1,8 @@
 # Formatting reports
 
 A report is plain data: its SQL decides the rows. How those rows are shown is a
-separate set of settings per report: number and date formats, alignment, hidden
-columns, links, styles, totals and subtotals. They never change the data, and they never come from the SQL.
+separate set of settings per report: number and date formats, alignment, which
+columns show, links, styles, totals and subtotals. They never change the data, and they never come from the SQL.
 
 A report's owners set them on its **Format page** (the **Format** button on the
 report and on its edit page); they are also part of the report's
@@ -16,7 +16,7 @@ live data, so the datamodule must have been built. For each column:
 - **Format**: an Excel format code. The box offers codes that suit the column (the
   common ones, then those other reports use), and you can type any other. Beside it,
   the column's first value with that format.
-- **Align**, **Hide**: see [Alignment](#alignment) and [Hidden columns](#hidden-columns).
+- **Align**, **Show**: see [Alignment](#alignment) and [Showing columns](#showing-columns).
 - **Link**: a link template, with **Insert a column…** to add `{Column}` where the
   cursor is; the link text (blank = the cell's value); **New tab**. Beside it, the
   link the first row gets.
@@ -243,12 +243,32 @@ the groups, e.g. the companies by amount). The URL carries it as `show=Company`.
 - In the rows view, **▾** on a subtotal row hides that group's rows on this page;
   **▸** shows them again. It is not remembered when the page changes.
 
-## Hidden columns
+## Showing columns
 
-`hidden = true` hides a column on the page and in mail. It is still there for link
-templates and for filters in the URL, and data downloads (CSV, JSON, Parquet, xlsx)
-keep it. The search box does not look in hidden columns, on the page or in a
-download, so a row never matches because of something nobody can see.
+**Show** says when a column is on the page:
+
+| Show | On the page | In mail | In the definition file |
+|---|---|---|---|
+| **Always** (the default) | yes, until a viewer hides it | yes | (nothing) |
+| **Optional** | only when a viewer shows it | no | `optional = true` |
+| **Never** | no | no | `hidden = true` |
+
+An **Optional** column is for detail most readers do not need: it may still have a
+format, a total, a link and styles, and they all apply when it is shown. A **Never**
+column holds what other columns use, such as the parts of a link: it is still there
+for link templates and for filters in the URL.
+
+Data downloads (CSV, JSON, Parquet, xlsx) and Excel links always keep every column,
+Never ones too, in the report's order.
+
+The search box looks in every column a viewer can show (Always and Optional, shown
+or not), on the page and in a download, and never in a Never column: a row never
+matches because of something nobody can see, and how a viewer has laid out the
+columns never changes which rows match.
+
+A subtotal's label goes in its group's column. When that column is not shown, it goes
+in the first group column that is (after that column's own value), or else in the
+first shown column without a total.
 
 ## Where each setting applies
 
@@ -258,7 +278,8 @@ download, so a row never matches because of something nobody can see.
 | styles | yes | yes | no | no |
 | totals, subtotals | yes | when every row fits | no | no |
 | links | yes | no | no | no |
-| hidden | hidden | hidden | kept | kept |
+| optional columns | when a viewer shows them | left out | kept | kept |
+| never columns | left out | left out | kept | kept |
 
 A saved run is shown with the report's settings as they are now: a run keeps its
 rows, not its look. Settings for a column the run does not have are skipped.

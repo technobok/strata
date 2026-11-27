@@ -50,7 +50,7 @@ data-field="{{ field }}"{% if field in marks %} aria-invalid="true"{% endif %}
     <a href="{{ url_for('reports.serve', report_uuid=report.uuid, ext='html') }}" role="button" class="outline small">Open the report</a>
     <a href="{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}" role="button" class="outline small">Edit the report</a>
 </div>
-<p>How the report's rows are shown: formats, alignment, hidden columns, links and styles.
+<p>How the report's rows are shown: formats, alignment, which columns show, links and styles.
 Its data never changes.{{ help_link('formatting', 'the-format-page') }}</p>
 
 {% if report.presentation_problem and not error %}
@@ -101,7 +101,7 @@ are checked against them. <a href="{{ url_for('datamodules.edit', uuid=datamodul
             <th>Column</th>
             <th>Format{{ help_link('formatting', 'formats') }}</th>
             <th>Align{{ help_link('formatting', 'alignment') }}</th>
-            <th>Hide{{ help_link('formatting', 'hidden-columns') }}</th>
+            <th>Show{{ help_link('formatting', 'showing-columns') }}</th>
             <th>Total{{ help_link('formatting', 'totals-and-subtotals') }}</th>
             <th>Link{{ help_link('formatting', 'links') }}</th>
         </tr></thead>
@@ -133,9 +133,12 @@ are checked against them. <a href="{{ url_for('datamodules.edit', uuid=datamodul
                 {{ message(col ~ 'align') }}
             </td>
             <td>
-                <input type="checkbox" name="{{ row.key }}-hidden" {% if s.hidden %}checked{% endif %}
-                       aria-label="Hide {{ row.name }} on the page and in mail" {{ invalid(col ~ 'hidden') }}>
-                {{ message(col ~ 'hidden') }}
+                <select name="{{ row.key }}-show" aria-label="When {{ row.name }} shows" {{ invalid(col ~ 'show') }}>
+                    <option value="always" {% if not s.hidden and not s.optional %}selected{% endif %}>Always</option>
+                    <option value="optional" {% if s.optional and not s.hidden %}selected{% endif %} title="Hidden until a viewer shows it">Optional</option>
+                    <option value="never" {% if s.hidden %}selected{% endif %} title="Only in downloads and for links">Never</option>
+                </select>
+                {{ message(col ~ 'show') }}
             </td>
             <td>
                 <select name="{{ row.key }}-total" aria-label="Total of {{ row.name }}" {{ invalid(col ~ 'total') }}>

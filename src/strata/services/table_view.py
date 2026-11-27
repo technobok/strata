@@ -139,20 +139,20 @@ def render(
     links: Links | None = None,
     flags: Sequence[Sequence[Any]] | None = None,
     total_rows: Sequence[totals.TotalRow] = (),
+    shown: Sequence[str] | None = None,
 ) -> TableView:
     """``columns`` = (name, DuckDB type) as DESCRIBE gives them; ``rows`` = the values;
     ``look`` = the report's settings; ``links`` None = no links (mail); ``flags`` = per
     row, whether each of ``look.styles`` holds for it (None: rules not evaluated);
-    ``total_rows`` = subtotal and total rows, each after the data row it follows."""
+    ``total_rows`` = subtotal and total rows, each after the data row it follows;
+    ``shown`` = the columns to show, in order (None: the report's Always columns)."""
     look = look or Presentation()
     names = {name for name, _ in columns}
-    formatters: list[excel_format.Formatter | None] = []
+    formatters = [formatter_for(look.setting(name), t) for name, t in columns]
     plans: list[_Plan] = []
-    for i, (name, duck_type) in enumerate(columns):
+    for i in _shown_indexes(columns, look, shown):
+        name, duck_type = columns[i]
         setting = look.setting(name)
-        formatters.append(formatter_for(setting, duck_type))
-        if setting.hidden:
-            continue
         align = setting.align if setting.align != "auto" else cell_format.default_align(duck_type)
         link = _template(setting.link, names) if links and setting.link else None
         text = _template(setting.link_text, names) if link and setting.link_text else None
@@ -165,19 +165,19 @@ def render(
     body: list[Row] = []
     for r, row in enumerate(rows):
         holds = [rule for rule, flag in zip(rules, flags[r], strict=True) if flag] if flags else []
-        shown = [
+        rendered = [
             fmt.render(value) if fmt else (cell_format.plain(value, duck_type), None)
             for (_name, duck_type), fmt, value in zip(columns, formatters, row, strict=True)
         ]
         raw: dict[str, str | None] = {}
         texts: dict[str, str | None] = {}
         if any_links:
-            for (name, duck_type), value, (text, _) in zip(columns, row, shown, strict=True):
+            for (name, duck_type), value, (text, _) in zip(columns, row, rendered, strict=True):
                 raw.setdefault(name, None if value is None else cell_format.plain(value, duck_type))
                 texts.setdefault(name, text)
         cells: list[Cell] = []
         for p in plans:
-            text, colour = shown[p.index]
+            text, colour = rendered[p.index]
             name = p.column.name
             words = styles.merge([w for w, cols in holds if cols is None or name in cols], colour)
             href = _href(p, raw, links) if links is not None else None
@@ -197,16 +197,15 @@ def render_totals(
     look: Presentation,
     ordered: Sequence[totals.TotalRow],
     level: int,
+    shown: Sequence[str] | None = None,
 ) -> TableView:
     """The totals view: only total rows, in order. A row of the view's own level can
-    load its group's rows (its ``group_filters``)."""
+    load its group's rows (its ``group_filters``). ``shown`` as for ``render``."""
+    formatters = [formatter_for(look.setting(name), t) for name, t in columns]
     plans: list[_Plan] = []
-    formatters: list[excel_format.Formatter | None] = []
-    for i, (name, duck_type) in enumerate(columns):
+    for i in _shown_indexes(columns, look, shown):
+        name, duck_type = columns[i]
         setting = look.setting(name)
-        formatters.append(formatter_for(setting, duck_type))
-        if setting.hidden:
-            continue
         align = setting.align if setting.align != "auto" else cell_format.default_align(duck_type)
         plans.append(_Plan(i, Column(name, duck_type, align), None, None, False))
     groups = [g for g in look.subtotals_by if g in {n for n, _ in columns}]
@@ -223,6 +222,18 @@ def render_totals(
     return TableView(columns=[p.column for p in plans], rows=rows)
 
 
+def _shown_indexes(
+    columns: Sequence[tuple[str, str]], look: Presentation, shown: Sequence[str] | None
+) -> list[int]:
+    """The positions of the columns to show, in the order to show them. A Never column
+    never shows, whatever ``shown`` says."""
+    names = [name for name, _ in columns]
+    wanted = look.shown_by_default(names) if shown is None else shown
+    showable = set(look.showable(names))
+    index = {name: i for i, name in enumerate(names)}
+    return [index[n] for n in dict.fromkeys(wanted) if n in showable]
+
+
 def _total_row(
     tr: totals.TotalRow,
     plans: list[_Plan],
@@ -232,7 +243,11 @@ def _total_row(
 ) -> Row:
     """A subtotal row: its group's value and "total" in the group's column, the outer
     groups' values in theirs, each column's total in its format (counts plain). The
-    grand total: "Total" in the first shown column without a total."""
+    grand total: "Total" in the first shown column without a total.
+
+    A viewer may hide any column, a group's too: then the label goes in the first
+    shown group column (after its own value), else in the first shown column without
+    a total."""
     index = {name: i for i, (name, _) in enumerate(columns)}
     groups = [g for g in look.subtotals_by if g in index]
     functions = {c.name: c.total for c in look.columns if c.total}
@@ -243,9 +258,21 @@ def _total_row(
             return fmt.render(value)[0]
         return cell_format.plain(value, plain_type)
 
-    label_at = None
-    if tr.level == 0:
-        label_at = next((p.column.name for p in plans if p.column.name not in tr.values), None)
+    def group_text(k: int) -> str:
+        value = tr.key[k]
+        name = groups[k]
+        return "(blank)" if value is None else shown(name, value, columns[index[name]][1])
+
+    on_page = [p.column.name for p in plans]
+    free = next((n for n in on_page if n not in tr.values), None)  # no total in it
+    label = tr.label or "Total"
+    label_at = free
+    if tr.level > 0:
+        label = f"{group_text(tr.level - 1)} total"
+        inner = groups[tr.level - 1]
+        label_at = inner if inner in on_page else None
+        if label_at is None:
+            label_at = next((g for g in groups[: tr.level] if g in on_page), free)
     cells: list[Cell] = []
     for p in plans:
         name = p.column.name
@@ -259,13 +286,12 @@ def _total_row(
                 else:
                     same_type = p.column.duck_type if fn in ("min", "max") else ""
                     text = shown(name, value, same_type)
-        elif tr.level > 0 and name in groups[: tr.level]:
-            k = groups.index(name)
-            value = tr.key[k]
-            value_text = "(blank)" if value is None else shown(name, value, p.column.duck_type)
-            text = f"{value_text} total" if k == tr.level - 1 else value_text
+        elif name == label_at and tr.level > 0 and name in groups[: tr.level - 1]:
+            text = f"{group_text(groups.index(name))} · {label}"  # an outer group's column
         elif name == label_at:
-            text = tr.label or "Total"
+            text = label
+        elif tr.level > 0 and name in groups[: tr.level]:
+            text = group_text(groups.index(name))
         cells.append(Cell(text, p.column.align))
     return Row(cells, "subtotal" if tr.level else "total", tr.level)
 

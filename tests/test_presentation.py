@@ -512,7 +512,17 @@ def test_column_settings_have_one_default_each() -> None:
     from strata.services.presentation import column_dict
 
     assert column_dict(ColumnSetting("A")) == {"name": "A"}
-    full = ColumnSetting("A", "0", "right", "sum", True, "x", "y", True)
+    full = ColumnSetting(
+        "A",
+        format="0",
+        align="right",
+        total="sum",
+        hidden=True,
+        optional=True,
+        link="x",
+        link_text="y",
+        new_tab=True,
+    )
     assert column_dict(full) == {"name": "A"} | {
         f.name: getattr(full, f.name) for f in dataclasses.fields(full) if f.name != "name"
     }

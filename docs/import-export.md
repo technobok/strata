@@ -85,7 +85,7 @@ recipients = ['asiap\pawe', 'masterdataau']
 | `[[report]]` | A report: `name` and `body` are required. `macro` and `uuid` are used when the report is made (its links keep that uuid); `macro` must match after that. |
 | `[[report.arg]]` | An argument: `name`, `type`, `widget`, `required`, `default`, `constraint` (a SELECT), `description`. |
 | `[[report.schedule]]` | A run-and-mail schedule: `name`, `kind`, `fields`, `timezone`, `enabled`, `recipients`, `parameters`. |
-| `[[report.column]]` | How one result column is shown: `name` (required), `format` (an Excel format code), `align` (`auto`, `left`, `center`, `right`), `total` (`sum`, `avg`, `min`, `max`, `count`, `count_distinct`), `hidden`, `link` (a template such as `https://…?p={Item}`), `link_text`, `new_tab`. A key left out of one is its default. `column = []`: no column has settings. |
+| `[[report.column]]` | How one result column is shown: `name` (required), `format` (an Excel format code), `align` (`auto`, `left`, `center`, `right`), `total` (`sum`, `avg`, `min`, `max`, `count`, `count_distinct`), `optional` (shown only when a viewer shows it), `hidden` (never shown), `link` (a template such as `https://…?p={Item}`), `link_text`, `new_tab`. A key left out of one is its default. `column = []`: no column has settings. |
 | `[[report.style]]` | A style rule: `when` (a condition on the row, e.g. `"Amount" < 0`), `columns` (`[]` = the whole row), `style` (e.g. `"red bold"`). `style = []`: none. |
 | `subtotals_by`, `total_row` | Subtotal rows per value of these columns, in order; a total row at the end. Both need a column with a `total`. |
 
