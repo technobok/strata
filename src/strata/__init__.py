@@ -71,6 +71,9 @@ def _configured_app(test_config: dict[str, Any] | None) -> Flask:
     app.config.from_mapping(
         SECRET_KEY="dev",
         DATABASE_PATH=db_path,
+        # Not Flask's `session`: the host's other apps use that name at the same path,
+        # and webreports deletes it, which lost the CSRF token of every open page.
+        SESSION_COOKIE_NAME="strata_session",
     )
 
     if test_config is not None:

@@ -64,6 +64,17 @@ def test_the_pages_token_works_as_a_field_or_a_header(app: Flask, strata: Strata
     assert by_header.status_code == 302
 
 
+def test_another_app_on_the_host_removing_its_session_cookie_changes_nothing(
+    app: Flask, strata: Strata
+) -> None:
+    # webreports (the host's catch-all, so it answers /favicon.ico) deletes `session`.
+    client = raw_client(app)
+    token = _token(client)
+    client.delete_cookie("session")
+    resp = client.post("/datamodules/new", data={**NEW, "csrf_token": token})
+    assert resp.status_code == 302 and _made(strata)
+
+
 def test_every_page_sends_the_same_token_both_ways(app: Flask, strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
     client = raw_client(app)
