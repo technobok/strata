@@ -36,7 +36,7 @@
 {{ report.problem }}</div>
 {% endif %}
 
-<form method="post"
+<form method="post" data-unsaved-warning
       action="{% if report %}{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}{% else %}{{ url_for('datamodules.report_new', uuid=datamodule.uuid) }}{% endif %}">
     {{ csrf_field() }}
     <label>Name
@@ -90,20 +90,20 @@
         </label>
     </fieldset>
 
-    <button type="submit">{% if report %}Save{% else %}Create{% endif %}</button>
+    <div class="actions">
+        <button type="submit">{% if report %}Save{% else %}Create{% endif %}</button>
+        {% if report and not nothing_to_build(datamodule) %}
+        {# In this form, so what was typed is saved first: a run of the saved report. #}
+        <button type="submit" name="then" value="run" class="outline"
+                title="Save, then run with the default arguments and save the rows">Save and run</button>
+        {% endif %}
+    </div>
 </form>
 
 {% if report %}
 <div class="actions">
     <a href="{{ url_for('reports.serve', report_uuid=report.uuid, ext='html') }}" role="button" class="outline small">Open</a>
     <a href="{{ url_for('formatting.page', report_uuid=report.uuid) }}" role="button" class="outline small">Format</a>
-    {% if not nothing_to_build(datamodule) %}
-    <form method="post" action="{{ url_for('runs.run_now', report_uuid=report.uuid) }}"
-          title="Run with the default arguments and save the rows">
-        {{ csrf_field() }}
-        <button type="submit" class="outline small">Run now</button>
-    </form>
-    {% endif %}
     {{ post_button(url_for('datamodules.report_delete', report_uuid=report.uuid), 'Delete', 'outline secondary small', confirm='Delete this report?') }}
 </div>
 
@@ -135,7 +135,7 @@
     </tbody>
 </table>
 {% else %}
-<p>No runs yet. <strong>Run now</strong> saves one.</p>
+<p>No runs yet. <strong>Save and run</strong> saves one.</p>
 {% endif %}
 {% endif %}
 {% endblock %}

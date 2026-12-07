@@ -185,6 +185,67 @@ def test_a_gate_that_outlasts_the_build_limit_reports_the_limit(strata: Strata) 
 # ---------------------------------------------------------------------------
 
 
+def _edit_form(name: str, body: str, **extra: str) -> dict:
+    """The report form as a browser posts it: one argument, region (text, optional)."""
+    return {
+        "name": name,
+        "description": "",
+        "body_sql": body,
+        "arg_name": ["region"],
+        "arg_type": ["text"],
+        "arg_widget": ["input"],
+        "arg_required": ["no"],
+        "arg_default": ["North"],
+        "arg_constraint": [""],
+        "arg_description": [""],
+        **extra,
+    }
+
+
+def test_save_and_run_saves_what_was_typed_then_runs_it(strata: Strata) -> None:
+    # 2026-12-07: Run now sat outside the form, so a changed body and new arguments
+    # were lost and the old report ran. Save and run saves first.
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    rpt = strata.new_report(dm_uuid)
+    page = strata.client.get(f"/datamodules/reports/{rpt}/edit").get_data(as_text=True)
+    assert 'name="then" value="run"' in page and "data-unsaved-warning" in page
+    body = "SELECT * FROM sales WHERE region = $region"
+    resp = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit", data=_edit_form("Sales", body, then="run")
+    )
+    assert resp.status_code == 302 and "/runs/" in resp.headers["Location"]
+    with strata.app.app_context():
+        from strata.models.report import Report
+        from strata.models.report_arg import ReportArg
+
+        report = Report.get_by_uuid(rpt)
+        assert report is not None and report.body_sql == body
+        assert [a.name for a in ReportArg.get_for_report(report.id)] == ["region"]
+        run = ReportRun.get_by_uuid(resp.headers["Location"].rsplit("/", 1)[-1])
+    assert run is not None and run.row_count == 2  # the saved body, its default North
+    page = strata.client.get(resp.headers["Location"]).get_data(as_text=True)
+    assert "Report saved." in page
+
+
+def test_save_and_run_refused_runs_nothing_and_keeps_the_typing(strata: Strata) -> None:
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    rpt = strata.new_report(dm_uuid)
+    body = "SELECT * FROM no_such_table WHERE region = $region"
+    resp = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit", data=_edit_form("Sales", body, then="run")
+    )
+    assert resp.status_code == 200
+    page = resp.get_data(as_text=True)
+    assert "no_such_table" in page and 'value="region"' in page  # what was typed
+    with strata.app.app_context():
+        from strata.models.report import Report
+
+        report = Report.get_by_uuid(rpt)
+        assert report is not None and ReportRun.recent_for_report(report.id) == []
+
+
 def test_run_now_saves_the_rows_and_opens_the_run(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
     rpt = strata.new_report(dm_uuid)

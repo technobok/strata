@@ -69,9 +69,10 @@ can look at that result later however the data changes. Each run records:
 - how old the data was ("data as of"), and a note if it may be out of date;
 - the row count, or the error if the query failed.
 
-**Run now** on the report's page runs it with the default arguments. **Save a run**
-on the report itself runs it with the arguments on screen. Either opens the run's
-page.
+**Save and run** on the report's edit page saves the form, then runs the report
+with the default arguments (a refused save runs nothing and keeps what was typed).
+**Save a run** on the report itself runs it with the arguments on screen. Either
+opens the run's page. Leaving an edit page with changes not saved asks first.
 
 The run page shows the saved rows with the same sorting, search, filters and
 paging as a report, and downloads them as Parquet, CSV, JSON or XLSX. **View

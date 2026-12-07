@@ -150,6 +150,30 @@ htmx.onLoad(function(elt) {
     });
 });
 
+// A form marked data-unsaved-warning (the report and datamodule forms): leaving the
+// page while it holds changes that are not saved asks first, with the browser's own
+// "Leave site?" prompt (Open, Format, Build now, a nav link ...). Its own submit is
+// the save, so that never asks. Compared with what it held once the page was ready
+// (CodeMirror and Tom Select write their values into the form's fields).
+(function() {
+    var guarded = [];
+    function state(form) { return new URLSearchParams(new FormData(form)).toString(); }
+    window.addEventListener('load', function() {
+        document.querySelectorAll('form[data-unsaved-warning]').forEach(function(form) {
+            var entry = { form: form, saved: state(form), saving: false };
+            form.addEventListener('submit', function() { entry.saving = true; });
+            guarded.push(entry);
+        });
+    });
+    window.addEventListener('beforeunload', function(event) {
+        var unsaved = guarded.some(function(e) { return !e.saving && state(e.form) !== e.saved; });
+        if (unsaved) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+})();
+
 // The Columns and ＋ Filter menus close on a press outside them (pointerdown, so a
 // drag that ends outside the menu does not close it) and on Escape.
 (function() {

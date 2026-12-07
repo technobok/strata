@@ -71,16 +71,22 @@ def run_now(report_uuid: str) -> WerkzeugResponse:
     if resolved is None:
         raise NotFound()
     report, dm = resolved
-    if dm.access_lock:
-        forbid(access.LOCKED)
-    if datamodule_service.nothing_to_build(dm):
-        flash(datamodule_service.NOTHING_TO_BUILD, "error")
-        return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
     names = {a.name for a in ReportArg.get_for_report(report.id)}
     arg_values: dict[str, list[str]] = {}
     for key, value in request.form.items(multi=True):
         if key in names and value != "":
             arg_values.setdefault(key, []).append(value)
+    return start_run(report, dm, arg_values)
+
+
+def start_run(report: Report, dm: Datamodule, arg_values: dict[str, list[str]]) -> WerkzeugResponse:
+    """Run ``report`` now and open the saved run: Run now, and the report form's
+    Save and run (after its save). Owners only: both routes are owner_required."""
+    if dm.access_lock:
+        forbid(access.LOCKED)
+    if datamodule_service.nothing_to_build(dm):
+        flash(datamodule_service.NOTHING_TO_BUILD, "error")
+        return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
     version, note = run_service.version_for_web(report, dm)
     run = run_service.run(
         report, dm, arg_values, version=version, data_note=note, triggered_by=g.user.username

@@ -35,7 +35,7 @@ to build**. Strata then:
 
 - queues no build: the **Build** buttons are replaced by a note, and a schedule of
   it, a stale read and `strata-admin import --build` skip it;
-- saves no run of its reports (**Run now** and **Save a run** are gone, and their
+- saves no run of its reports (**Save and run** and **Save a run** are gone, and their
   schedules are skipped);
 - fails nothing and sends no alert.
 

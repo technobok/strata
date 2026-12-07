@@ -848,6 +848,11 @@ def report_edit(report_uuid: str) -> str | Response:
         error = _save_report(dm, report=report)
         if error is None:
             flash("Report saved.", "success")
+            saved = Report.get_by_uuid(report_uuid)
+            if request.form.get("then") == "run" and saved is not None:
+                from strata.blueprints.runs import start_run
+
+                return start_run(saved, dm, {})  # Save and run: the defaults, as Run now
             return redirect(url_for("datamodules.report_edit", report_uuid=report.uuid))
         return _report_form(dm, Report.get_by_uuid(report_uuid), error)
     return _report_form(dm, report)
