@@ -508,6 +508,33 @@ def _is_htmx() -> bool:
     return bool(request.headers.get("HX-Request"))
 
 
+def _answer(
+    dm: Datamodule,
+    names: Sequence[str],
+    error: str | None = None,
+    error_key: str = "",
+    typed: dict[str, str] | None = None,
+    done: str | None = None,
+    anchor: str = "",
+) -> str | Response:
+    """How a section's form is answered. Over HTMX: ``names``' sections out of band
+    (a refusal: its section with ``error`` under ``error_key`` and what was ``typed``
+    under ``<error_key>_typed``, so nothing typed is lost) and the flash. A plain
+    post: the flash and back to the page (``anchor``), as before S10."""
+    if _is_htmx():
+        if error is not None:
+            extra = {error_key: error, f"{error_key}_typed": typed or {}}
+            return _sections(dm, names, **extra)
+        if done:
+            flash(done, "success")
+        return _sections(dm, names)
+    if error is not None:
+        flash(error, "error")
+    elif done:
+        flash(done, "success")
+    return redirect(url_for("datamodules.edit", uuid=dm.uuid) + anchor)
+
+
 def _page_context(dm: Datamodule, error: str | None = None) -> dict[str, Any]:
     """Everything the datamodule page and its sections show."""
     deps = Dependency.get_for_datamodule(dm.id)
@@ -1169,18 +1196,16 @@ def apikey_delete(key_uuid: str) -> Response:
 
 @bp.route("/<uuid>/sources", methods=["POST"])
 @owner_required
-def source_upload(uuid: str) -> Response:
+def source_upload(uuid: str) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
     file = request.files.get("file")
     filename = file.filename if file else None
     if file is None or not filename:
-        flash("Choose a file to upload.", "error")
-        return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+        return _answer(dm, ("sources",), "Choose a file to upload.", error_key="sources_error")
     datamodule_service.save_source(dm, file, filename, uploaded_by=g.user.username)
-    flash(f"Uploaded '{filename}'.", "success")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+    return _answer(dm, ("sources", "files"), done=f"Uploaded '{filename}'.")
 
 
 @bp.route("/<uuid>/sources/<int:source_id>/download")
@@ -1225,7 +1250,7 @@ def reads_csv(uuid: str) -> Response:
 
 @bp.route("/<uuid>/sources/<int:source_id>/delete", methods=["POST"])
 @owner_required
-def source_delete(uuid: str, source_id: int) -> Response:
+def source_delete(uuid: str, source_id: int) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1233,13 +1258,12 @@ def source_delete(uuid: str, source_id: int) -> Response:
     if sf is None or sf.datamodule_id != dm.id:
         raise NotFound()
     datamodule_service.delete_source(dm, sf)
-    flash(f"Deleted source '{sf.filename}'.", "success")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+    return _answer(dm, ("sources", "files"), done=f"Deleted source '{sf.filename}'.")
 
 
 @bp.route("/<uuid>/dependencies", methods=["POST"])
 @owner_required
-def dependency_add(uuid: str) -> Response:
+def dependency_add(uuid: str) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1247,25 +1271,30 @@ def dependency_add(uuid: str) -> Response:
     local_name = request.form.get("local_name", "").strip()
     dep_dm = Datamodule.get_by_uuid(depends_on_uuid)
 
+    error: str | None = None
     if not local_name or not ALIAS_RE.match(local_name):
-        flash("Local name must be a letter/underscore identifier.", "error")
+        error = "Local name must be a letter/underscore identifier."
     elif dep_dm is None or not access.can_view(dep_dm):
         # One message either way: a refusal must not confirm what it is.
-        flash("Choose a datamodule to depend on.", "error")
+        error = "Choose a datamodule to depend on."
     elif (problem := authoring.dependency_problem(dm, dep_dm, local_name)) is not None:
-        flash(problem, "error")
+        error = problem
     else:
         try:
             Dependency.create(dm.id, dep_dm.id, local_name)
-            flash(f"Added dependency '{local_name}' → {dep_dm.path}.", "success")
         except Exception as exc:  # UNIQUE(datamodule_id, local_name)
-            flash(f"Could not add dependency: {exc}", "error")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+            error = f"Could not add dependency: {exc}"
+    if error is not None:
+        typed = {"depends_on_uuid": depends_on_uuid, "local_name": local_name}
+        return _answer(dm, ("dependencies",), error, "dependency_error", typed)
+    assert dep_dm is not None
+    done = f"Added dependency '{local_name}' → {dep_dm.path}."
+    return _answer(dm, ("dependencies", "actions"), done=done)
 
 
 @bp.route("/<uuid>/dependencies/<int:dep_id>/delete", methods=["POST"])
 @owner_required
-def dependency_delete(uuid: str, dep_id: int) -> Response:
+def dependency_delete(uuid: str, dep_id: int) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1273,13 +1302,12 @@ def dependency_delete(uuid: str, dep_id: int) -> Response:
     if dep is None or dep.datamodule_id != dm.id:
         raise NotFound()
     dep.delete()
-    flash("Dependency removed.", "success")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+    return _answer(dm, ("dependencies", "actions"), done="Dependency removed.")
 
 
 @bp.route("/<uuid>/connections", methods=["POST"])
 @owner_required
-def connection_add(uuid: str) -> Response:
+def connection_add(uuid: str) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1287,24 +1315,29 @@ def connection_add(uuid: str) -> Response:
     local_name = request.form.get("local_name", "").strip()
     crow = Connection.get_by_id(connection_id) if connection_id else None
 
+    error: str | None = None
     if not local_name or not ALIAS_RE.match(local_name):
-        flash("Local name must be a letter/underscore identifier.", "error")
+        error = "Local name must be a letter/underscore identifier."
     elif crow is None or not access.may_use(crow):
-        flash("Choose a connection.", "error")  # the same words: nothing is confirmed
+        error = "Choose a connection."  # the same words: nothing is confirmed
     elif (problem := authoring.connection_problem(dm, crow, local_name)) is not None:
-        flash(problem, "error")
+        error = problem
     else:
         try:
             DatamoduleConnection.create(dm.id, crow.id, local_name)
-            flash(f"Bound connection '{crow.name}' as '{local_name}'.", "success")
         except Exception as exc:  # UNIQUE(datamodule_id, local_name)
-            flash(f"Could not bind connection: {exc}", "error")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+            error = f"Could not bind connection: {exc}"
+    if error is not None:
+        typed = {"connection_id": str(connection_id or ""), "local_name": local_name}
+        return _answer(dm, ("connections",), error, "connection_error", typed)
+    assert crow is not None
+    done = f"Bound connection '{crow.name}' as '{local_name}'."
+    return _answer(dm, ("connections",), done=done)
 
 
 @bp.route("/<uuid>/connections/<int:link_id>/delete", methods=["POST"])
 @owner_required
-def connection_delete(uuid: str, link_id: int) -> Response:
+def connection_delete(uuid: str, link_id: int) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1312,5 +1345,4 @@ def connection_delete(uuid: str, link_id: int) -> Response:
     if link is None or link.datamodule_id != dm.id:
         raise NotFound()
     link.delete()
-    flash("Connection binding removed.", "success")
-    return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+    return _answer(dm, ("connections",), done="Connection binding removed.")

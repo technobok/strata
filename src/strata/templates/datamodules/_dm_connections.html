@@ -12,20 +12,23 @@
             <td><code>{{ c.local_name }}</code></td>
             <td>{{ conn_names[c.connection_id].name if conn_names[c.connection_id] else '(deleted)' }}</td>
             <td>{% if c.id in conn_usage %}<code>{{ conn_usage[c.id] }}</code>{% endif %}</td>
-            <td>{{ post_button(url_for('datamodules.connection_delete', uuid=datamodule.uuid, link_id=c.id), 'Remove', 'outline secondary small') }}</td>
+            <td>{{ post_button(url_for('datamodules.connection_delete', uuid=datamodule.uuid, link_id=c.id), 'Remove', 'outline secondary small', hx=True) }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 {% endif %}
 {% if all_connections %}
-<form method="post" action="{{ url_for('datamodules.connection_add', uuid=datamodule.uuid) }}" class="inline-form">
+{% set typed = connection_error_typed or {} %}
+{% if connection_error %}<div class="error-box section-error">{{ connection_error }}</div>{% endif %}
+<form method="post" action="{{ url_for('datamodules.connection_add', uuid=datamodule.uuid) }}" class="inline-form"
+      hx-post="{{ url_for('datamodules.connection_add', uuid=datamodule.uuid) }}" hx-swap="none">
     {{ csrf_field() }}
     <select name="connection_id" required data-fills="local_name">
         <option value="">— connection —</option>
-        {% for c in all_connections %}<option value="{{ c.id }}" data-local-name="{{ c.name | local_name }}">{{ c.name }} ({{ c.driver }})</option>{% endfor %}
+        {% for c in all_connections %}<option value="{{ c.id }}" data-local-name="{{ c.name | local_name }}"{% if typed.connection_id == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.driver }})</option>{% endfor %}
     </select>
-    <input type="text" name="local_name" placeholder="local_name" required>
+    <input type="text" name="local_name" placeholder="local_name" required value="{{ typed.local_name or '' }}">
     <button type="submit" class="outline">Bind connection</button>
 </form>
 {% else %}
