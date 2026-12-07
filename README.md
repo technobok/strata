@@ -25,7 +25,7 @@ A reporting system built around **datamodules**: persistent, versioned DuckDB da
 - **HTMX results table** — sortable headers, search box, removable filter chips, pager, and export links without page reloads
 - **CodeMirror SQL editors** — build scripts, report macros, and the admin SQL console (vendored, theme-aware)
 - **Dark/light mode** — PicoCSS with theme toggle
-- **Admin panel** — system stats, configuration editor (live settings apply without a restart), read-only SQL console with schema sidebar, and external-connection manager
+- **Admin panel** — system stats, configuration editor (live settings apply without a restart), read-only SQL console with schema sidebar and XLSX export, and external-connection manager
 - **In-app help** — `docs/*.md` rendered at `/help`, with a contextual **?** next to each editor
 
 ## Stack
@@ -181,7 +181,7 @@ In gatekeeper's web UI:
 
 Then log in to strata. The **Admin** link will be in the top nav. From `/admin` you can reach:
 
-- **SQL Console** — read-only SELECT/PRAGMA/EXPLAIN against the metadata DB, with a schema sidebar.
+- **SQL Console** — read-only SELECT/PRAGMA/EXPLAIN against the metadata DB, with a schema sidebar; **Export XLSX** downloads the result as `query.xlsx`.
 - **Configuration** — DB-stored settings registry (`server.port`, `data.root`, etc.).
 - **Connections** — register external databases for datamodule builds to ATTACH. See *Connecting via ODBC* below for the MSSQL setup.
 

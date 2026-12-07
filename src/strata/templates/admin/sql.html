@@ -29,6 +29,7 @@
 
     <div class="actions">
         <button type="submit">Execute</button>
+        <button type="submit" formaction="{{ url_for('admin.sql_export') }}" class="outline">Export XLSX</button>
         <a href="{{ url_for('admin.index') }}" role="button" class="outline secondary">Back</a>
     </div>
 </form>

@@ -1,6 +1,11 @@
-"""The admin SQL console runs one read-only statement at a time."""
+"""The admin SQL console runs one read-only statement at a time, and exports its
+result as an Excel workbook (2026-12-07, as the other apps' consoles do)."""
 
-from tests.conftest import Strata
+import io
+
+from openpyxl import load_workbook
+
+from tests.conftest import Strata, as_user
 
 
 def _run(strata: Strata, query: str) -> str:
@@ -59,3 +64,36 @@ def test_non_admin_cannot_use_the_console(strata: Strata) -> None:
         "/admin/sql", data={"query": "SELECT 1"}, headers={"X-User": "viewer"}
     )
     assert resp.status_code == 302
+
+
+def test_export_xlsx_gives_the_result_as_a_workbook(strata: Strata) -> None:
+    page = strata.client.get("/admin/sql").get_data(as_text=True)
+    assert 'formaction="/admin/sql/export"' in page and "Export XLSX" in page
+    strata.new_datamodule()
+    resp = strata.client.post(
+        "/admin/sql/export", data={"query": "SELECT path, build_status FROM datamodule"}
+    )
+    assert resp.status_code == 200
+    assert resp.headers["Content-Disposition"] == 'attachment; filename="query.xlsx"'
+    sheet = load_workbook(io.BytesIO(resp.data)).active
+    assert sheet is not None
+    assert [[c.value for c in row] for row in sheet.iter_rows()] == [
+        ["path", "build_status"],
+        ["test/sales", "never"],
+    ]
+
+
+def test_export_of_a_refused_or_empty_statement_stays_on_the_console(strata: Strata) -> None:
+    refused = strata.client.post("/admin/sql/export", data={"query": "DELETE FROM report"})
+    assert refused.status_code == 200
+    assert "Only SELECT, PRAGMA, and EXPLAIN queries are allowed." in refused.get_data(as_text=True)
+    nothing = strata.client.post("/admin/sql/export", data={"query": "PRAGMA cache_size = 100"})
+    assert "That statement returned no result set to export." in nothing.get_data(as_text=True)
+
+
+def test_export_is_for_admins_only(strata: Strata) -> None:
+    resp = strata.client.post(
+        "/admin/sql/export", data={"query": "SELECT 1"}, headers=as_user("someone")
+    )
+    assert resp.status_code == 302 and resp.headers["Location"] == "/"  # admin_required
+    assert "Content-Disposition" not in resp.headers

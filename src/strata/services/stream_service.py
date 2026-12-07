@@ -11,10 +11,11 @@ import logging
 import os
 import re
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
+from itertools import chain, islice
 from typing import Any
 
 import duckdb
@@ -148,80 +149,19 @@ def stream_xlsx(
     Its sheet and table are named after ``sheet`` (default: the file name's stem);
     ``styles`` = each column's number format and alignment (the report's settings).
 
-    Rows pass through in fetchmany batches (constant memory); the first
-    _XLSX_PROBE_ROWS rows are buffered up front to size the columns, which
-    write-only mode requires before the first append.
+    Rows pass through in fetchmany batches (constant memory). Closes ``conn``.
     """
     fd, tmp_path = tempfile.mkstemp(suffix=".xlsx", dir=duck.exports_dir())
     os.close(fd)
     try:
         cursor = conn.execute(final_sql, binds)
-        probe: list[tuple[Any, ...]] = []
-        while len(probe) < _XLSX_PROBE_ROWS:
-            batch = cursor.fetchmany(_XLSX_PROBE_ROWS - len(probe))
-            if not batch:
-                break
-            probe.extend(batch)
 
-        wb = Workbook(write_only=True)
-        title, table_name = xlsx_names(sheet or download_name.rsplit(".", 1)[0])
-        ws = wb.create_sheet(title=title)
+        def fetched() -> Iterator[Sequence[Any]]:
+            while batch := cursor.fetchmany(_XLSX_CHUNK):
+                yield from batch
 
-        for i, name in enumerate(columns):
-            longest = max(
-                [len(str(name))]
-                + [len(str(_xlsx_value(row[i]))) for row in probe if row[i] is not None]
-            )
-            width = min(max(longest + 2, _XLSX_MIN_WIDTH), _XLSX_MAX_WIDTH)
-            ws.column_dimensions[get_column_letter(i + 1)].width = width
-
-        header = []
-        for name in columns:
-            cell = WriteOnlyCell(ws, value=str(name))
-            cell.font = Font(bold=True)
-            header.append(cell)
-        ws.append(header)
-
-        # A styled column's values go in as cells carrying the style (write-only mode
-        # styles a cell as it is appended); the rest stay plain values (faster).
-        looks: list[tuple[str | None, Alignment | None] | None] = [
-            (s.number_format, Alignment(horizontal=s.horizontal) if s.horizontal else None)
-            if s.number_format or s.horizontal
-            else None
-            for s in (styles or [XlsxStyle()] * len(columns))
-        ]
-
-        def cell(value: Any, look: tuple[str | None, Alignment | None] | None) -> Any:
-            if look is None:
-                return value
-            c = WriteOnlyCell(ws, value=value)
-            if look[0]:
-                c.number_format = look[0]
-            if look[1] is not None:
-                c.alignment = look[1]
-            return c
-
-        nrows = 0
-        batch = probe
-        while batch:
-            for row in batch:
-                ws.append([cell(_xlsx_value(v), lk) for v, lk in zip(row, looks, strict=True)])
-            nrows += len(batch)
-            batch = cursor.fetchmany(_XLSX_CHUNK)
-
-        # A real Excel table needs >=1 data row and unique, non-empty headers.
-        # tableColumns must be pre-populated: openpyxl's write path otherwise
-        # subscripts the sheet to derive them, which write-only mode can't do.
-        if nrows >= 1 and columns and all(columns) and len(set(columns)) == len(columns):
-            ref = f"A1:{get_column_letter(len(columns))}{nrows + 1}"
-            table = Table(displayName=table_name, ref=ref)
-            table.tableColumns = [
-                TableColumn(id=i, name=str(name)) for i, name in enumerate(columns, 1)
-            ]
-            table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium9", showRowStripes=True)
-            ws.add_table(table)
-
-        wb.save(tmp_path)
+        stem = sheet or download_name.rsplit(".", 1)[0]
+        nrows = write_xlsx(tmp_path, columns, fetched(), stem, styles)
     except Exception:
         try:
             os.unlink(tmp_path)
@@ -230,5 +170,90 @@ def stream_xlsx(
         raise
     finally:
         conn.close()
-
     return _attachment(tmp_path, XLSX_CONTENT_TYPE, download_name, row_count=nrows)
+
+
+def xlsx_attachment(
+    columns: list[str], rows: Iterable[Sequence[Any]], download_name: str
+) -> Response:
+    """Rows already in hand (the admin SQL console) as an .xlsx download."""
+    fd, tmp_path = tempfile.mkstemp(suffix=".xlsx", dir=duck.exports_dir())
+    os.close(fd)
+    try:
+        nrows = write_xlsx(tmp_path, columns, rows, download_name.rsplit(".", 1)[0])
+    except Exception:
+        os.unlink(tmp_path)
+        raise
+    return _attachment(tmp_path, XLSX_CONTENT_TYPE, download_name, row_count=nrows)
+
+
+def write_xlsx(
+    path: str,
+    columns: list[str],
+    rows: Iterable[Sequence[Any]],
+    sheet: str,
+    styles: Sequence[XlsxStyle] | None = None,
+) -> int:
+    """Write ``rows`` to ``path`` in openpyxl's write-only mode; returns the row count.
+    The sheet and table are named after ``sheet``; the first _XLSX_PROBE_ROWS rows are read ahead to size the columns, which
+    write-only mode needs before the first append."""
+    rest = iter(rows)
+    probe = list(islice(rest, _XLSX_PROBE_ROWS))
+
+    wb = Workbook(write_only=True)
+    title, table_name = xlsx_names(sheet)
+    ws = wb.create_sheet(title=title)
+
+    for i, name in enumerate(columns):
+        longest = max(
+            [len(str(name))]
+            + [len(str(_xlsx_value(row[i]))) for row in probe if row[i] is not None]
+        )
+        width = min(max(longest + 2, _XLSX_MIN_WIDTH), _XLSX_MAX_WIDTH)
+        ws.column_dimensions[get_column_letter(i + 1)].width = width
+
+    header = []
+    for name in columns:
+        cell = WriteOnlyCell(ws, value=str(name))
+        cell.font = Font(bold=True)
+        header.append(cell)
+    ws.append(header)
+
+    # A styled column's values go in as cells carrying the style (write-only mode
+    # styles a cell as it is appended); the rest stay plain values (faster).
+    looks: list[tuple[str | None, Alignment | None] | None] = [
+        (s.number_format, Alignment(horizontal=s.horizontal) if s.horizontal else None)
+        if s.number_format or s.horizontal
+        else None
+        for s in (styles or [XlsxStyle()] * len(columns))
+    ]
+
+    def cell(value: Any, look: tuple[str | None, Alignment | None] | None) -> Any:
+        if look is None:
+            return value
+        c = WriteOnlyCell(ws, value=value)
+        if look[0]:
+            c.number_format = look[0]
+        if look[1] is not None:
+            c.alignment = look[1]
+        return c
+
+    nrows = 0
+    for row in chain(probe, rest):
+        ws.append([cell(_xlsx_value(v), lk) for v, lk in zip(row, looks, strict=True)])
+        nrows += 1
+
+    # A real Excel table needs >=1 data row and unique, non-empty headers.
+    # tableColumns must be pre-populated: openpyxl's write path otherwise
+    # subscripts the sheet to derive them, which write-only mode can't do.
+    if nrows >= 1 and columns and all(columns) and len(set(columns)) == len(columns):
+        ref = f"A1:{get_column_letter(len(columns))}{nrows + 1}"
+        table = Table(displayName=table_name, ref=ref)
+        table.tableColumns = [
+            TableColumn(id=i, name=str(name)) for i, name in enumerate(columns, 1)
+        ]
+        table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium9", showRowStripes=True)
+        ws.add_table(table)
+
+    wb.save(path)
+    return nrows

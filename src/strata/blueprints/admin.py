@@ -36,6 +36,7 @@ from strata.models.api_key import ApiKey
 from strata.models.app_setting import clear_setting, set_setting
 from strata.models.datamodule import Datamodule
 from strata.models.report import Report
+from strata.services import stream_service
 
 log = logging.getLogger(__name__)
 
@@ -264,41 +265,56 @@ def _run_readonly(query: str) -> tuple[list[str], list[tuple]]:
         conn.close()
 
 
-@bp.route("/sql", methods=["GET", "POST"])
-@admin_required
-def sql_console() -> str:
-    """SQL console for ad-hoc metadata queries."""
-    query = ""
-    columns: list[str] = []
-    rows: list[tuple] = []
-    error: str | None = None
-    row_count = 0
-    executed = False
+def _console_query(query: str) -> tuple[list[str], list[tuple], str | None]:
+    """The console's query run read-only: (columns, rows, error)."""
+    if not query:
+        return [], [], "No query provided."
+    # Only allow SELECT statements for safety
+    first_word = query.split()[0].upper() if query.split() else ""
+    if first_word not in ("SELECT", "PRAGMA", "EXPLAIN"):
+        return [], [], "Only SELECT, PRAGMA, and EXPLAIN queries are allowed."
+    try:
+        columns, rows = _run_readonly(query)
+    except (apsw.Error, ValueError) as e:
+        return [], [], str(e)
+    return columns, rows, None
 
-    if request.method == "POST":
-        query = request.form.get("query", "").strip()
-        if not query:
-            error = "No query provided."
-        else:
-            # Only allow SELECT statements for safety
-            first_word = query.split()[0].upper() if query.split() else ""
-            if first_word not in ("SELECT", "PRAGMA", "EXPLAIN"):
-                error = "Only SELECT, PRAGMA, and EXPLAIN queries are allowed."
-            else:
-                try:
-                    columns, rows = _run_readonly(query)
-                    row_count = len(rows)
-                    executed = True
-                except (apsw.Error, ValueError) as e:
-                    error = str(e)
 
+def _console_page(
+    query: str, columns: list[str], rows: list[tuple], error: str | None, executed: bool
+) -> str:
     return render_template(
         "admin/sql.html",
         query=query,
         columns=columns,
         rows=rows,
         error=error,
-        row_count=row_count,
+        row_count=len(rows),
         executed=executed,
         schema=_get_schema(),
     )
+
+
+@bp.route("/sql", methods=["GET", "POST"])
+@admin_required
+def sql_console() -> str:
+    """SQL console for ad-hoc metadata queries."""
+    if request.method != "POST":
+        return _console_page("", [], [], None, executed=False)
+    query = request.form.get("query", "").strip()
+    columns, rows, error = _console_query(query)
+    return _console_page(query, columns, rows, error, executed=error is None)
+
+
+@bp.route("/sql/export", methods=["POST"])
+@admin_required
+def sql_export() -> str | Response:
+    """The console's query as an Excel workbook (query.xlsx); an error, or a statement
+    with no result set, comes back on the console page instead."""
+    query = request.form.get("query", "").strip()
+    columns, rows, error = _console_query(query)
+    if error is None and not columns:
+        error = "That statement returned no result set to export."
+    if error is not None:
+        return _console_page(query, [], [], error, executed=False)
+    return stream_service.xlsx_attachment(columns, rows, "query.xlsx")
