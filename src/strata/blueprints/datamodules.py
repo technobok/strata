@@ -516,18 +516,20 @@ def _answer(
     typed: dict[str, str] | None = None,
     done: str | None = None,
     anchor: str = "",
+    context: dict[str, Any] | None = None,
 ) -> str | Response:
     """How a section's form is answered. Over HTMX: ``names``' sections out of band
     (a refusal: its section with ``error`` under ``error_key`` and what was ``typed``
     under ``<error_key>_typed``, so nothing typed is lost) and the flash. A plain
     post: the flash and back to the page (``anchor``), as before S10."""
     if _is_htmx():
+        extra = dict(context or {})
         if error is not None:
-            extra = {error_key: error, f"{error_key}_typed": typed or {}}
+            extra |= {error_key: error, f"{error_key}_typed": typed or {}}
             return _sections(dm, names, **extra)
         if done:
             flash(done, "success")
-        return _sections(dm, names)
+        return _sections(dm, names, **extra)
     if error is not None:
         flash(error, "error")
     elif done:
@@ -1116,9 +1118,23 @@ def _apikey_redirect(dm: Datamodule | None, key: ApiKey | None = None) -> Respon
     return redirect(url_for("datamodules.edit", uuid=dm.uuid) + anchor)
 
 
+_OPEN_KEYS = {"keys_open": True}  # a named key's action shows its section open
+
+
+def _key_answer(dm: Datamodule | None, key: ApiKey, done: str) -> str | Response:
+    """A key action's answer: the Excel key's in the Reports section (its links are
+    there), a named key's in the Named keys section, open."""
+    if dm is None:
+        flash(done, "success")
+        return _apikey_redirect(dm, key)
+    if key.excel_link:
+        return _answer(dm, ("reports",), done=done, anchor="#excel-link")
+    return _answer(dm, ("named-keys",), done=done, anchor="#named-keys", context=_OPEN_KEYS)
+
+
 @bp.route("/<uuid>/apikeys", methods=["POST"])
 @owner_required
-def apikey_create(uuid: str) -> Response:
+def apikey_create(uuid: str) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -1133,8 +1149,10 @@ def apikey_create(uuid: str) -> Response:
     if not name:
         error = "API key name is required."
     if error is not None:
-        flash(error, "error")
-        return _apikey_redirect(dm)
+        typed = {k: request.form.get(k, "") for k in ("name", "expires", "fixed_args", "whitelist")}
+        return _answer(
+            dm, ("named-keys",), error, "key_error", typed, anchor="#named-keys", context=_OPEN_KEYS
+        )
 
     key, _token = ApiKey.create(
         name=name,
@@ -1144,45 +1162,42 @@ def apikey_create(uuid: str) -> Response:
         expires_at=expires_at,
         created_by=g.user.username,
     )
-    flash(f"Key '{key.name}' created: its links are in the Named keys table.", "success")
-    return _apikey_redirect(dm)
+    done = f"Key '{key.name}' created: its links are in the Named keys table."
+    return _answer(dm, ("named-keys",), done=done, anchor="#named-keys", context=_OPEN_KEYS)
 
 
 @bp.route("/apikeys/<key_uuid>/rotate", methods=["POST"])
 @owner_required
-def apikey_rotate(key_uuid: str) -> Response:
+def apikey_rotate(key_uuid: str) -> str | Response:
     key = _datamodule_key(key_uuid)
     dm = _apikey_datamodule(key)
     key.rotate()
     if key.excel_link:
-        flash(
+        done = (
             "The Excel key was replaced: workbooks with the old one stop refreshing; the "
-            "Reports table and every Use in Excel box have the new links.",
-            "success",
+            "Reports table and every Use in Excel box have the new links."
         )
     else:
-        flash(
+        done = (
             f"Key '{key.name}' rotated: the old token no longer works; its new links are in "
-            "the Named keys table.",
-            "success",
+            "the Named keys table."
         )
-    return _apikey_redirect(dm, key)
+    return _key_answer(dm, key, done)
 
 
 @bp.route("/apikeys/<key_uuid>/toggle", methods=["POST"])
 @owner_required
-def apikey_toggle(key_uuid: str) -> Response:
+def apikey_toggle(key_uuid: str) -> str | Response:
     key = _datamodule_key(key_uuid)
     dm = _apikey_datamodule(key)
     key.set_enabled(not key.enabled)
     label = "The Excel key" if key.excel_link else f"Key '{key.name}'"
-    flash(f"{label} {'enabled' if key.enabled else 'disabled'}.", "success")
-    return _apikey_redirect(dm, key)
+    return _key_answer(dm, key, f"{label} {'enabled' if key.enabled else 'disabled'}.")
 
 
 @bp.route("/apikeys/<key_uuid>/delete", methods=["POST"])
 @owner_required
-def apikey_delete(key_uuid: str) -> Response:
+def apikey_delete(key_uuid: str) -> str | Response:
     key = _datamodule_key(key_uuid)
     dm = _apikey_datamodule(key)  # resolve before delete (needs the report row)
     if key.excel_link:
@@ -1190,8 +1205,7 @@ def apikey_delete(key_uuid: str) -> Response:
         flash("The Excel key cannot be deleted: replace it or disable it.", "error")
         return _apikey_redirect(dm, key)
     key.delete()
-    flash(f"Key '{key.name}' deleted.", "success")
-    return _apikey_redirect(dm, key)
+    return _key_answer(dm, key, f"Key '{key.name}' deleted.")
 
 
 @bp.route("/<uuid>/sources", methods=["POST"])

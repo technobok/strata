@@ -13,11 +13,11 @@ HX = {"HX-Request": "true"}
 
 
 def _oob_ids(html: str) -> list[str]:
-    return re.findall(r'id="([^"]+)" hx-swap-oob="true"', html)
+    return re.findall(r'<\w+ id="([^"]+)"[^>]*? hx-swap-oob="true"', html)
 
 
 def _section(html: str, section_id: str) -> str:
-    start = html.index(f'id="{section_id}" hx-swap-oob="true"')
+    start = html.index(f'id="{section_id}"')
     return html[start:]
 
 
@@ -123,3 +123,60 @@ def test_a_connection_is_bound_refused_and_removed_in_place(strata: Strata, tmp_
     link_id = re.search(r"/connections/(\d+)/delete", html).group(1)  # type: ignore[union-attr]
     removed = strata.client.post(f"/datamodules/{dm}/connections/{link_id}/delete", headers=HX)
     assert "<code>ext</code>" not in removed.get_data(as_text=True)
+
+
+def _excel_key_uuid(strata: Strata, dm_uuid: str) -> str:
+    with strata.app.app_context():
+        from strata.models.api_key import ApiKey
+        from strata.models.datamodule import Datamodule
+
+        dm = Datamodule.get_by_uuid(dm_uuid)
+        assert dm is not None
+        [key] = [k for k in ApiKey.get_for_datamodule(dm.id) if k.excel_link]
+        return key.uuid
+
+
+def test_the_excel_key_is_replaced_and_disabled_in_place(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    strata.new_report(dm)
+    before = strata.client.get(f"/datamodules/{dm}/edit").get_data(as_text=True)
+    old_link = re.search(r'class="outline small excel-link" data-copy="([^"]+)"', before)
+    assert old_link is not None
+    key = _excel_key_uuid(strata, dm)
+    replaced = strata.client.post(f"/datamodules/apikeys/{key}/rotate", headers=HX)
+    html = replaced.get_data(as_text=True)
+    assert _oob_ids(html) == ["dm-reports", "flash-messages"]
+    new_link = re.search(r'class="outline small excel-link" data-copy="([^"]+)"', html)
+    assert new_link is not None and new_link.group(1) != old_link.group(1)
+    assert "The Excel key was replaced" in _flash(html)
+    disabled = strata.client.post(f"/datamodules/apikeys/{key}/toggle", headers=HX)
+    assert "<strong>disabled</strong>" in _section(disabled.get_data(as_text=True), "dm-reports")
+
+
+def test_a_named_key_is_made_refused_and_deleted_in_place(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    strata.new_report(dm)
+    refused = strata.client.post(
+        f"/datamodules/{dm}/apikeys",
+        data={"name": "team", "fixed_args": "no equals sign", "whitelist": "", "expires": ""},
+        headers=HX,
+    )
+    html = refused.get_data(as_text=True)
+    assert _oob_ids(html) == ["named-keys", "flash-messages"]
+    assert '<details id="named-keys" class="section-details" hx-swap-oob="true" open>' in html
+    assert 'value="team"' in html and ">no equals sign</textarea>" in html
+    assert 'class="error-box section-error"' in html
+    made = strata.client.post(
+        f"/datamodules/{dm}/apikeys",
+        data={"name": "team", "fixed_args": "", "whitelist": "", "expires": ""},
+        headers=HX,
+    )
+    html = made.get_data(as_text=True)
+    assert "<td>team</td>" in html and "Copy: Sales" in html
+    assert 'value="team"' not in html  # the form starts again empty
+    key_uuid = re.search(r"/apikeys/([0-9a-f-]{36})/delete", html).group(1)  # type: ignore[union-attr]
+    gone = strata.client.post(f"/datamodules/apikeys/{key_uuid}/delete", headers=HX)
+    assert "<td>team</td>" not in gone.get_data(as_text=True)
+    assert "Key &#39;team&#39; deleted." in _flash(gone.get_data(as_text=True))

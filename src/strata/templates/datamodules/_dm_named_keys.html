@@ -21,9 +21,9 @@
             <td>{{ k.last_used_at|localdatetime }}</td>
             <td>{{ k.use_count }}<br><small><a href="{{ url_for('datamodules.reads', uuid=datamodule.uuid, key=k.id) }}">reads</a></small></td>
             <td><div class="actions">
-                {{ post_button(url_for('datamodules.apikey_rotate', key_uuid=k.uuid), 'Rotate', confirm='Rotate this key? Workbooks using the old token will stop working.') }}
-                {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=k.uuid), 'Disable' if k.enabled else 'Enable') }}
-                {{ post_button(url_for('datamodules.apikey_delete', key_uuid=k.uuid), 'Delete', 'outline secondary small', confirm='Delete this API key? Existing workbooks will stop working.') }}
+                {{ post_button(url_for('datamodules.apikey_rotate', key_uuid=k.uuid), 'Rotate', confirm='Rotate this key? Workbooks using the old token will stop working.', hx=True) }}
+                {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=k.uuid), 'Disable' if k.enabled else 'Enable', hx=True) }}
+                {{ post_button(url_for('datamodules.apikey_delete', key_uuid=k.uuid), 'Delete', 'outline secondary small', confirm='Delete this API key? Existing workbooks will stop working.', hx=True) }}
             </div></td>
         </tr>
         {% endfor %}
@@ -31,22 +31,25 @@
 </table>
 {% endif %}
 
-<form method="post" action="{{ url_for('datamodules.apikey_create', uuid=datamodule.uuid) }}">
+{% set typed = key_error_typed or {} %}
+{% if key_error %}<div class="error-box section-error">{{ key_error }}</div>{% endif %}
+<form method="post" action="{{ url_for('datamodules.apikey_create', uuid=datamodule.uuid) }}"
+      hx-post="{{ url_for('datamodules.apikey_create', uuid=datamodule.uuid) }}" hx-swap="none">
     {{ csrf_field() }}
     <div class="grid">
         <label>Name
-            <input type="text" name="name" placeholder="finance team excel" required>
+            <input type="text" name="name" placeholder="finance team excel" required value="{{ typed.name or '' }}">
         </label>
         <label>Expires (optional; valid through that day UTC)
-            <input type="date" name="expires">
+            <input type="date" name="expires" value="{{ typed.expires or '' }}">
         </label>
     </div>
     <div class="grid">
         <label>Fixed args (one <code>name=value</code> per line; repeat a name for multiselect; always win)
-            <textarea name="fixed_args" rows="3" style="font-family:monospace;"></textarea>
+            <textarea name="fixed_args" rows="3" style="font-family:monospace;">{{ typed.fixed_args or '' }}</textarea>
         </label>
         <label>Caller-suppliable args (comma-separated names; blank = all non-fixed args)
-            <input type="text" name="whitelist" placeholder="region, min_n">
+            <input type="text" name="whitelist" placeholder="region, min_n" value="{{ typed.whitelist or '' }}">
         </label>
     </div>
     <button type="submit" class="outline">Create named key</button>

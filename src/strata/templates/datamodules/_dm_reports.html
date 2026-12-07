@@ -31,11 +31,11 @@
     · used {{ excel_key.use_count }} time{{ '' if excel_key.use_count == 1 else 's' }}{% if excel_key.last_used_at %}, last {{ excel_key.last_used_at|localdatetime }}{% endif %}
     · <a href="{{ url_for('datamodules.reads', uuid=datamodule.uuid, key=excel_key.id) }}">reads</a></small>
     <div class="actions">
-        {{ post_button(url_for('datamodules.apikey_rotate', key_uuid=excel_key.uuid), 'Replace', confirm='Replace the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it gets a new link.') }}
+        {{ post_button(url_for('datamodules.apikey_rotate', key_uuid=excel_key.uuid), 'Replace', confirm='Replace the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it gets a new link.', hx=True) }}
         {% if excel_key.enabled %}
-        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Disable', confirm='Disable the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it is enabled again.') }}
+        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Disable', confirm='Disable the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it is enabled again.', hx=True) }}
         {% else %}
-        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Enable') }}
+        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Enable', hx=True) }}
         {% endif %}
     </div>
 </div>
