@@ -1,5 +1,6 @@
 """Build jobs: coalescing, claiming, the worker loop, and orphan reaping."""
 
+import re
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -212,7 +213,31 @@ def test_edit_page_shows_jobs_and_a_missing_worker(queued: Strata) -> None:
     page = queued.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
     assert "manual:tester" in page
     assert "No strata-worker has checked in" in page
+    assert 'hx-trigger="every 30s"' in page  # polls slowly while nothing can build it
+    with queued.app.app_context():
+        from strata.models.worker_process import WorkerProcess
+
+        WorkerProcess.register("box:42:abc", "box", 42, ["default"], 1)
+    page = queued.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
+    assert "No strata-worker has checked in" not in page
     assert 'hx-trigger="every 2s"' in page  # polls while the build is queued
+
+
+def test_an_unchanged_status_line_is_not_sent_again(queued: Strata) -> None:
+    dm_uuid = queued.new_datamodule()
+    queued.build(dm_uuid)
+    page = queued.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
+    match = re.search(r"""hx-vals='\{"seen": "([0-9a-f]+)"\}'""", page)
+    assert match
+    url = f"/datamodules/{dm_uuid}/status"
+    same = queued.client.get(url, query_string={"seen": match.group(1)})
+    assert same.status_code == 204 and same.get_data() == b""  # htmx swaps nothing
+    with queued.app.app_context():
+        from strata.models.worker_process import WorkerProcess
+
+        WorkerProcess.register("box:42:abc", "box", 42, ["default"], 1)
+    changed = queued.client.get(url, query_string={"seen": match.group(1)})
+    assert changed.status_code == 200 and "No strata-worker" not in changed.get_data(as_text=True)
 
 
 def test_status_fragment_reloads_the_page_when_the_build_is_done(queued: Strata) -> None:

@@ -5,6 +5,7 @@ datamodule, report, schedule or key is ``owner_required``. Writers create
 datamodules. The serve path for running a report lives in blueprints/reports.py.
 """
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -664,11 +665,19 @@ def _form_draft(dm: Datamodule | None, typed: bool) -> dict[str, str]:
 
 
 def _status_context(dm: Datamodule) -> dict[str, object]:
-    """The build-status line: active jobs, and whether any worker is alive to run them."""
-    return {
-        "active_jobs": BuildJob.active_for_datamodule(dm.id),
-        "worker_missing": not build_queue.inline_mode() and not WorkerProcess.alive(),
-    }
+    """The build-status line: active jobs, whether any worker is alive to run them, and
+    a key of everything the line shows (the poll sends it back: same key, no swap)."""
+    jobs = BuildJob.active_for_datamodule(dm.id)
+    missing = not build_queue.inline_mode() and not WorkerProcess.alive()
+    shown = (
+        dm.build_status,
+        dm.live_version_id,
+        dm.valid_until,
+        missing,
+        [(j.id, j.kind, j.status, j.reason) for j in jobs],
+    )
+    key = hashlib.sha256(repr(shown).encode()).hexdigest()[:16]
+    return {"active_jobs": jobs, "worker_missing": missing, "status_key": key}
 
 
 @bp.route("/<uuid>/preview-script", methods=["POST"])
@@ -724,6 +733,8 @@ def status(uuid: str) -> str | Response:
     if dm is None:
         raise NotFound()
     context = _status_context(dm)
+    if context["active_jobs"] and request.args.get("seen") == context["status_key"]:
+        return Response(status=204)  # unchanged: htmx swaps nothing (a selection stays)
     html = render_template("datamodules/_status.html", datamodule=dm, **context)
     if not context["active_jobs"]:
         resp = make_response(html)
