@@ -1,0 +1,43 @@
+{# Reports, their Excel links and the Excel key (a section). #}
+{% from "_macros.html" import post_button %}
+<div id="dm-reports"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="section-header">
+    <h2>Reports{{ help_link('reports') }}</h2>
+    <a href="{{ url_for('datamodules.report_new', uuid=datamodule.uuid) }}" role="button" class="outline small">New report</a>
+</div>
+{% if reports %}
+<table>
+    <thead><tr><th>Name</th><th>Macro</th><th>Check{{ help_link('checks') }}</th><th>Excel{{ help_link('api-keys', 'excel-links') }}</th><th></th></tr></thead>
+    <tbody>
+        {% for r in reports %}
+        <tr>
+            <td><a href="{{ url_for('reports.serve', report_uuid=r.uuid, ext='html') }}">{{ r.name }}</a>{% if r.problem %}<br><a href="{{ url_for('datamodules.report_edit', report_uuid=r.uuid) }}" class="report-broken" title="{{ r.problem }}">does not run on this data</a>{% elif r.presentation_problem %}<br><a href="{{ url_for('formatting.page', report_uuid=r.uuid) }}" class="report-broken" title="{{ r.presentation_problem }}">formatting no longer fits</a>{% endif %}</td>
+            <td><code>{{ r.macro_name }}</code></td>
+            <td>{% set c = checks.get(r.id) %}{% if c %}<span class="severity severity-{{ c.severity }}">{{ c.severity }}</span>{% if c.gate %} <span class="severity severity-gate" title="Runs inside each build; rows fail the build">gate</span>{% endif %}{% endif %}</td>
+            <td>{% if r.id in excel_links %}<button type="button" class="outline small excel-link" data-copy="{{ excel_links[r.id] }}" title="{{ excel_links[r.id] }}">Copy link</button>{% endif %}</td>
+            <td><a href="{{ url_for('datamodules.report_edit', report_uuid=r.uuid) }}" role="button" class="outline small">Edit</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p><small><strong>Excel:</strong> each report's link (xlsx) carries this datamodule's Excel key. In Excel: <strong>Data → Get Data → From Other Sources → From Web</strong>, paste it, choose <strong>Anonymous</strong>. Viewers copy the same links from a report's <strong>Use in Excel</strong> box, for the view they are looking at.</small></p>
+{% else %}
+<p>No reports yet.</p>
+{% endif %}
+{% if excel_key %}
+<div id="excel-link" class="excel-key-line">
+    <small><strong>Excel link key</strong>{{ help_link('api-keys', 'excel-links') }} <code>{{ excel_key.token_prefix }}…</code>
+    · {% if excel_key.enabled %}enabled{% else %}<strong>disabled</strong>: no workbook on this datamodule refreshes{% endif %}
+    · used {{ excel_key.use_count }} time{{ '' if excel_key.use_count == 1 else 's' }}{% if excel_key.last_used_at %}, last {{ excel_key.last_used_at|localdatetime }}{% endif %}
+    · <a href="{{ url_for('datamodules.reads', uuid=datamodule.uuid, key=excel_key.id) }}">reads</a></small>
+    <div class="actions">
+        {{ post_button(url_for('datamodules.apikey_rotate', key_uuid=excel_key.uuid), 'Replace', confirm='Replace the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it gets a new link.') }}
+        {% if excel_key.enabled %}
+        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Disable', confirm='Disable the Excel key of ' ~ datamodule.path ~ '? Every workbook on any of its reports stops refreshing until it is enabled again.') }}
+        {% else %}
+        {{ post_button(url_for('datamodules.apikey_toggle', key_uuid=excel_key.uuid), 'Enable') }}
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+</div>

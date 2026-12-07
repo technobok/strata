@@ -8,6 +8,7 @@ datamodules. The serve path for running a report lives in blueprints/reports.py.
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -467,6 +468,48 @@ def edit(uuid: str) -> str | Response:
                 _warn_dependants(dm)
             return redirect(url_for("datamodules.edit", uuid=dm.uuid))
 
+    return render_template("datamodules/edit.html", **_page_context(dm, error=error))
+
+
+# The datamodule page's sections (S10, 2026-12-07): each a partial with its own id,
+# rendered from _page_context. A converted form posts over HTMX with hx-swap="none"
+# and its route answers with _sections(): the sections it changed, out of band, and
+# the flash messages.
+SECTIONS = {
+    "title": "datamodules/_dm_title.html",
+    "status": "datamodules/_status.html",
+    "problems": "datamodules/_dm_problems.html",
+    "form-error": "datamodules/_dm_form_error.html",
+    "actions": "datamodules/_dm_actions.html",
+    "sources": "datamodules/_dm_sources.html",
+    "dependencies": "datamodules/_dm_dependencies.html",
+    "connections": "datamodules/_dm_connections.html",
+    "reports": "datamodules/_dm_reports.html",
+    "named-keys": "datamodules/_dm_named_keys.html",
+    "schedules": "datamodules/_dm_schedules.html",
+    "jobs": "datamodules/_dm_jobs.html",
+    "versions": "datamodules/_dm_versions.html",
+    "files": "datamodules/_dm_files.html",
+}
+# What a build can change on the page.
+BUILD_SECTIONS = ("status", "problems", "actions", "jobs", "versions", "reports", "files")
+
+
+def _sections(dm: Datamodule, names: Sequence[str], **extra: Any) -> str:
+    """``names``' sections of ``dm``'s page, out of band, then the flash messages.
+    ``extra`` overrides the page context (a refused input's typed values and error)."""
+    context = {**_page_context(dm), **extra}
+    parts = [render_template(SECTIONS[name], oob=True, **context) for name in names]
+    parts.append(render_template("_flash_oob.html"))
+    return "".join(parts)
+
+
+def _is_htmx() -> bool:
+    return bool(request.headers.get("HX-Request"))
+
+
+def _page_context(dm: Datamodule, error: str | None = None) -> dict[str, Any]:
+    """Everything the datamodule page and its sections show."""
     deps = Dependency.get_for_datamodule(dm.id)
     dep_names = {d.depends_on_id: Datamodule.get_by_id(d.depends_on_id) for d in deps}
     conns = DatamoduleConnection.get_for_datamodule(dm.id)
@@ -498,8 +541,7 @@ def edit(uuid: str) -> str | Response:
     }
 
     jobs = BuildJob.recent_for_datamodule(dm.id)
-    return render_template(
-        "datamodules/edit.html",
+    return dict(
         datamodule=dm,
         path_problem=authoring.existing_path_problem(dm),
         folder=datamodule_service.folder_of(dm.uuid),

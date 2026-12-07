@@ -1,0 +1,26 @@
+{# Uploaded source files (a section). #}
+{% from "_macros.html" import post_button %}
+<div id="dm-sources"{% if oob %} hx-swap-oob="true"{% endif %}>
+<h2>Sources{{ help_link('build-scripts', 'source-files') }}</h2>
+<p><small>Reference an uploaded file in the build script as <code>source('filename')</code>.</small></p>
+{% if sources %}
+<table>
+    <thead><tr><th>Filename</th><th>Size</th><th>Uploaded by</th><th></th></tr></thead>
+    <tbody>
+        {% for s in sources %}
+        <tr>
+            <td><a href="{{ url_for('datamodules.source_download', uuid=datamodule.uuid, source_id=s.id) }}">{{ s.filename }}</a></td>
+            <td>{{ s.byte_size if s.byte_size is not none else '' }}</td>
+            <td>{{ s.uploaded_by }}</td>
+            <td>{{ post_button(url_for('datamodules.source_delete', uuid=datamodule.uuid, source_id=s.id), 'Delete', 'outline secondary small', confirm='Delete this source file?') }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+<form method="post" action="{{ url_for('datamodules.source_upload', uuid=datamodule.uuid) }}" enctype="multipart/form-data" class="inline-form">
+    {{ csrf_field() }}
+    <input type="file" name="file" required>
+    <button type="submit" class="outline">Upload</button>
+</form>
+</div>

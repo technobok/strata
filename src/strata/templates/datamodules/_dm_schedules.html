@@ -1,0 +1,14 @@
+{# The datamodule's rebuild schedules (a section). #}
+{% from "_macros.html" import post_button %}
+<div id="dm-schedules"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="section-header">
+    <h2 id="schedules">Schedules{{ help_link('schedules') }}</h2>
+    <a href="{{ url_for('schedules.new', uuid=datamodule.uuid) }}" role="button" class="outline small">New schedule</a>
+</div>
+<p><small>Each schedule queues a forced build of this datamodule (stale dependencies are refreshed first). Times are in each schedule's own timezone; runs missed while no worker was up collapse into one.</small></p>
+{% if schedules %}
+{% include "schedules/_table.html" %}
+{% else %}
+<p>No schedules: this datamodule is rebuilt only on demand (Build, or a stale read).</p>
+{% endif %}
+</div>

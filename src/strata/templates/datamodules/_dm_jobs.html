@@ -1,0 +1,24 @@
+{# Build jobs (a section). #}
+<div id="dm-jobs"{% if oob %} hx-swap-oob="true"{% endif %}>
+<h2>Build jobs{{ help_link('freshness', 'builds-and-the-worker') }}</h2>
+<p><small>Builds run in a <code>strata-worker</code> process (queue <code>{{ datamodule.build_queue }}</code>). Requests coalesce: one queued build per datamodule.</small></p>
+{% if jobs %}
+<table>
+    <thead><tr><th>Requested</th><th>Reason</th><th>Status</th><th>Started</th><th>Finished</th><th></th></tr></thead>
+    <tbody>
+        {% for job in jobs %}
+        <tr>
+            <td>{{ job.requested_at|localdatetime }}</td>
+            <td>{% if job.kind == 'run' %}run of {{ report_by_id[job.report_id].name if job.report_id in report_by_id else 'a report' }}: {% endif %}{{ job.reason }}{% if job.cascade %} <small>(with all dependencies)</small>{% elif job.force %} <small>(forced)</small>{% endif %}</td>
+            <td>{{ job.status }}</td>
+            <td>{{ job.started_at|localdatetime }}</td>
+            <td>{{ job.finished_at|localdatetime }}</td>
+            <td>{% if job.run_id in run_uuids %}<a href="{{ url_for('runs.view', run_uuid=run_uuids[job.run_id]) }}">run</a> {% endif %}{% if job.error %}<span class="error-cell" title="{{ job.error }}">{{ job.error[:80] }}{% if job.error|length > 80 %}…{% endif %}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No builds requested yet.</p>
+{% endif %}
+</div>

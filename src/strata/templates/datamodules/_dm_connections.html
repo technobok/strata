@@ -1,0 +1,34 @@
+{# Bound connections (a section). #}
+{% from "_macros.html" import post_button %}
+<div id="dm-connections"{% if oob %} hx-swap-oob="true"{% endif %}>
+<h2>Connections{{ help_link('build-scripts', 'connections') }}</h2>
+<p><small>Bind an external connection under a local name: the build script reads it by that name, as shown.</small></p>
+{% if connections %}
+<table>
+    <thead><tr><th>Local name</th><th>Connection</th><th>In the build script</th><th></th></tr></thead>
+    <tbody>
+        {% for c in connections %}
+        <tr>
+            <td><code>{{ c.local_name }}</code></td>
+            <td>{{ conn_names[c.connection_id].name if conn_names[c.connection_id] else '(deleted)' }}</td>
+            <td>{% if c.id in conn_usage %}<code>{{ conn_usage[c.id] }}</code>{% endif %}</td>
+            <td>{{ post_button(url_for('datamodules.connection_delete', uuid=datamodule.uuid, link_id=c.id), 'Remove', 'outline secondary small') }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% if all_connections %}
+<form method="post" action="{{ url_for('datamodules.connection_add', uuid=datamodule.uuid) }}" class="inline-form">
+    {{ csrf_field() }}
+    <select name="connection_id" required data-fills="local_name">
+        <option value="">— connection —</option>
+        {% for c in all_connections %}<option value="{{ c.id }}" data-local-name="{{ c.name | local_name }}">{{ c.name }} ({{ c.driver }})</option>{% endfor %}
+    </select>
+    <input type="text" name="local_name" placeholder="local_name" required>
+    <button type="submit" class="outline">Bind connection</button>
+</form>
+{% else %}
+<p><small>No connections defined. Create one under <a href="{{ url_for('connections.index') }}">Admin → Connections</a>.</small></p>
+{% endif %}
+</div>

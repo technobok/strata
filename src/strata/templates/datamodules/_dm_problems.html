@@ -1,0 +1,17 @@
+{# The datamodule page's problems: the access lock, the last build error, a path from before the rules (a section: datamodules._sections). #}
+<div id="dm-problems"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if datamodule and datamodule.access_lock %}
+<article class="error-box access-lock">
+    <strong>Locked{{ help_link('access', 'locks') }}:</strong> this datamodule serves nothing (pages, runs, data links, Excel links) until its access is fixed and a build succeeds.
+    <br>{{ datamodule.access_lock }}
+</article>
+{% endif %}
+
+{% if datamodule and datamodule.last_build_error %}
+<article class="error-box">Last build error: {{ datamodule.last_build_error }}</article>
+{% endif %}
+
+{% if path_problem %}
+<p class="notice path-problem"><strong>Rename this datamodule:</strong> {{ path_problem }} The path was saved before the path rules{{ help_link('index', 'paths') }} and keeps working until it is changed.</p>
+{% endif %}
+</div>

@@ -1,5 +1,8 @@
 {# A POST action as one button. Inside .actions its form takes no box of its own.
-   ``confirm`` asks first (app.js handles data-confirm on any form). #}
-{% macro post_button(action, label, cls="outline small", confirm=None) -%}
-<form method="post" action="{{ action }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf_field() }}<button type="submit"{% if cls %} class="{{ cls }}"{% endif %}>{{ label }}</button></form>
+   ``confirm`` asks first (app.js handles data-confirm on any form). ``hx`` = posted
+   over HTMX with hx-swap="none" (its route answers with the sections it changed, out
+   of band); its confirm is hx-confirm, because htmx sends before a document-level
+   submit listener (data-confirm) runs. #}
+{% macro post_button(action, label, cls="outline small", confirm=None, hx=False) -%}
+<form method="post" action="{{ action }}"{% if hx %} hx-post="{{ action }}" hx-swap="none"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %}{% elif confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf_field() }}<button type="submit"{% if cls %} class="{{ cls }}"{% endif %}>{{ label }}</button></form>
 {%- endmacro %}

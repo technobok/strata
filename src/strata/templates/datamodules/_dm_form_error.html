@@ -1,0 +1,4 @@
+{# Why the main form was not saved (a section). #}
+<div id="dm-form-error"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if error %}<div class="error-box datamodule-error">Not saved: {{ error }}</div>{% endif %}
+</div>

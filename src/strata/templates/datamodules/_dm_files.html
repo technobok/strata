@@ -1,0 +1,12 @@
+{# Where its files are (a section). #}
+<div id="dm-files"{% if oob %} hx-swap-oob="true"{% endif %}>
+<h2 id="files">Files{{ help_link('index', 'where-the-files-are') }}</h2>
+<table class="files-line delete-plan">
+    <tbody>
+        <tr><th>Folder</th><td><code>{{ folder }}</code> in the data folder{% if data_root %}, <code>{{ data_root }}</code>{% endif %}</td></tr>
+        {% for f in folder_contents %}
+        <tr><th><code>{{ f.name }}/</code></th><td>{{ f.files }} file{{ '' if f.files == 1 else 's' }}{% if f.files %} ({{ f.bytes | filesizeformat }}){% endif %}</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
