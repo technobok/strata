@@ -77,7 +77,8 @@ def _configured_app(test_config: dict[str, Any] | None) -> Flask:
         SECRET_KEY="dev",
         DATABASE_PATH=db_path,
         # Not Flask's `session`: the host's other apps use that name at the same path,
-        # and webreports deletes it, which lost the CSRF token of every open page.
+        # so one app's cookie replaced another's (webreports deleted it on every
+        # response until 2026-12-07), which lost the CSRF token of every open page.
         SESSION_COOKIE_NAME="strata_session",
     )
 

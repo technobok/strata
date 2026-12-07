@@ -295,3 +295,17 @@ def test_0014_adds_report_problem_and_read_detail(tmp_path, monkeypatch):
     assert conn.execute("SELECT uuid, problem FROM report").fetchall() == [("r1", None)]
     assert "detail" in [row[1] for row in conn.execute("PRAGMA table_info(read_log)")]
     conn.close()
+
+
+def test_0019_drops_the_unused_format_tables(tmp_path):
+    # The baseline made format_view / format_column for a builder that was never
+    # built (formatting is report.presentation since 0015).
+    db_path = str(tmp_path / "f.sqlite3")
+    db.init_db_at(db_path)
+    conn = apsw.Connection(db_path, flags=apsw.SQLITE_OPEN_READONLY)
+    try:
+        names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
+    finally:
+        conn.close()
+    assert not names & {"format_view", "format_column", "idx_format_column_report"}
+    assert "report" in names

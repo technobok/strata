@@ -67,7 +67,8 @@ def test_the_pages_token_works_as_a_field_or_a_header(app: Flask, strata: Strata
 def test_another_app_on_the_host_removing_its_session_cookie_changes_nothing(
     app: Flask, strata: Strata
 ) -> None:
-    # webreports (the host's catch-all, so it answers /favicon.ico) deletes `session`.
+    # The host's apps share the `session` name (webreports, the catch-all that answers
+    # /favicon.ico, deleted it on every response until 2026-12-07).
     client = raw_client(app)
     token = _token(client)
     client.delete_cookie("session")

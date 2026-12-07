@@ -1,7 +1,5 @@
 """Tags blueprint — CRUD and search endpoint."""
 
-import json
-
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from werkzeug.exceptions import NotFound
 from werkzeug.wrappers import Response
@@ -76,13 +74,3 @@ def delete(tag_id: int) -> Response:
     tag.delete()
     flash(f"Tag '{tag.name}' deleted.", "success")
     return redirect(url_for("tags.index"))
-
-
-@bp.route("/search")
-@login_required
-def search_tags() -> tuple[str, int, dict[str, str]]:
-    """JSON endpoint for tom-select tag search."""
-    q = request.args.get("q", "")
-    tags = Tag.search(q) if q else Tag.get_all()
-    results = [{"value": str(tag.id), "text": tag.name, "color": tag.color} for tag in tags]
-    return json.dumps(results), 200, {"Content-Type": "application/json"}
