@@ -159,7 +159,28 @@ def _schedule_or_404(schedule_uuid: str) -> tuple[Schedule, Datamodule, Report |
     return schedule, dm, report
 
 
-def _back(dm: Datamodule, report: Report | None) -> Response:
+def _section(dm: Datamodule, report: Report | None) -> str:
+    """HTMX: the schedules section of the page the schedule sits on (the report form's,
+    or the datamodule page's), out of band, with the flash (S10e)."""
+    if report is None:
+        from strata.blueprints.datamodules import page_sections
+
+        return page_sections(dm, ["schedules"])
+    from strata.blueprints.datamodules import report_schedule_rows
+
+    section = render_template(
+        "datamodules/_report_schedules.html",
+        oob=True,
+        report=report,
+        datamodule=dm,
+        schedules=report_schedule_rows(report, dm),
+    )
+    return section + render_template("_flash_oob.html")
+
+
+def _back(dm: Datamodule, report: Report | None) -> str | Response:
+    if request.headers.get("HX-Request"):
+        return _section(dm, report)
     if report is not None:
         return redirect(url_for("datamodules.report_edit", report_uuid=report.uuid) + "#schedules")
     return redirect(url_for("datamodules.edit", uuid=dm.uuid) + "#schedules")
@@ -223,7 +244,7 @@ def edit(schedule_uuid: str) -> str | Response:
 
 @bp.route("/schedules/<schedule_uuid>/toggle", methods=["POST"])
 @owner_required
-def toggle(schedule_uuid: str) -> Response:
+def toggle(schedule_uuid: str) -> str | Response:
     schedule, dm, report = _schedule_or_404(schedule_uuid)
     enabling = not schedule.enabled
     next_run = None
@@ -236,7 +257,7 @@ def toggle(schedule_uuid: str) -> Response:
 
 @bp.route("/schedules/<schedule_uuid>/delete", methods=["POST"])
 @owner_required
-def delete(schedule_uuid: str) -> Response:
+def delete(schedule_uuid: str) -> str | Response:
     schedule, dm, report = _schedule_or_404(schedule_uuid)
     schedule.delete()
     flash(f"Schedule '{schedule.name}' deleted.", "success")

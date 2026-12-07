@@ -473,7 +473,7 @@ def edit(uuid: str) -> str | Response:
 
 # The datamodule page's sections (S10, 2026-12-07): each a partial with its own id,
 # rendered from _page_context. A converted form posts over HTMX with hx-swap="none"
-# and its route answers with _sections(): the sections it changed, out of band, and
+# and its route answers with page_sections(): the sections it changed, out of band, and
 # the flash messages.
 SECTIONS = {
     "title": "datamodules/_dm_title.html",
@@ -495,7 +495,9 @@ SECTIONS = {
 BUILD_SECTIONS = ("status", "problems", "actions", "jobs", "versions", "reports", "files")
 
 
-def _sections(dm: Datamodule, names: Sequence[str], with_flash: bool = True, **extra: Any) -> str:
+def page_sections(
+    dm: Datamodule, names: Sequence[str], with_flash: bool = True, **extra: Any
+) -> str:
     """``names``' sections of ``dm``'s page, out of band, then the flash messages
     (not for the status poll: an empty one would clear a message within 2 s).
     ``extra`` overrides the page context (a refused input's typed values and error)."""
@@ -529,10 +531,10 @@ def _answer(
         extra = dict(context or {})
         if error is not None:
             extra |= {error_key: error, f"{error_key}_typed": typed or {}}
-            return _sections(dm, names, **extra)
+            return page_sections(dm, names, **extra)
         if done:
             flash(done, "success")
-        return _sections(dm, names, **extra)
+        return page_sections(dm, names, **extra)
     if error is not None:
         flash(error, "error")
     elif done:
@@ -628,7 +630,7 @@ def _schedule_rows(dm: Datamodule) -> list[dict[str, object]]:
     return schedule_rows(Schedule.for_datamodule(dm.id))
 
 
-def _report_schedule_rows(report: Report, dm: Datamodule) -> list[dict[str, object]]:
+def report_schedule_rows(report: Report, dm: Datamodule) -> list[dict[str, object]]:
     from strata.blueprints.schedules import schedule_rows
     from strata.models.schedule import Schedule
 
@@ -837,7 +839,9 @@ def status(uuid: str) -> str | Response:
         return Response(status=204)  # unchanged: htmx swaps nothing (a selection stays)
     html = render_template("datamodules/_status.html", datamodule=dm, **context)
     others = [name for name in BUILD_SECTIONS if name != "status"]
-    return html + _sections(dm, ["jobs"] if context["active_jobs"] else others, with_flash=False)
+    return html + page_sections(
+        dm, ["jobs"] if context["active_jobs"] else others, with_flash=False
+    )
 
 
 @bp.route("/<uuid>/versions/<version_uuid>/script")
@@ -891,7 +895,7 @@ def build(uuid: str) -> str | Response:
         # Queued: the status line (now polling) and the jobs; done inline (no worker,
         # or a test): everything a build changes.
         queued = job.status not in ("done", "failed")
-        return _sections(dm, ("status", "jobs") if queued else BUILD_SECTIONS)
+        return page_sections(dm, ("status", "jobs") if queued else BUILD_SECTIONS)
     return redirect(url_for("datamodules.edit", uuid=dm.uuid))
 
 
@@ -1059,7 +1063,7 @@ def _report_form(dm: Datamodule, report: Report | None, error: str | None = None
         check=check,
         severities=SEVERITIES,
         runs=ReportRun.recent_for_report(report.id) if report else [],
-        schedules=_report_schedule_rows(report, dm) if report else [],
+        schedules=report_schedule_rows(report, dm) if report else [],
     )
 
 

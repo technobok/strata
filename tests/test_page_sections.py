@@ -214,3 +214,48 @@ def test_nothing_to_build_is_said_in_the_actions(strata: Strata) -> None:
     html = strata.client.post(f"/datamodules/{dm}/build", headers=HX).get_data(as_text=True)
     assert _oob_ids(html) == ["dm-actions", "flash-messages"]
     assert '<div class="error-box section-error">' in _section(html, "dm-actions")
+
+
+def _schedule(strata: Strata, url: str, **extra: str) -> str:
+    data = {
+        "name": "nightly",
+        "kind": "daily",
+        "times": "02:00",
+        "timezone": "UTC",
+        "enabled_present": "1",
+        "enabled": "1",
+        **extra,
+    }
+    assert strata.client.post(url, data=data).status_code == 302
+    page = strata.client.get(url.split("/schedules/new")[0] + "/edit").get_data(as_text=True)
+    found = re.search(r"/schedules/([0-9a-f-]{36})/toggle", page)
+    assert found is not None
+    return found.group(1)
+
+
+def test_a_rebuild_schedule_is_toggled_and_deleted_in_place(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    schedule = _schedule(strata, f"/datamodules/{dm}/schedules/new")
+    off = strata.client.post(f"/datamodules/schedules/{schedule}/toggle", headers=HX)
+    html = off.get_data(as_text=True)
+    assert _oob_ids(html) == ["dm-schedules", "flash-messages"]
+    assert "<small>disabled</small>" in html and "Schedule &#39;nightly&#39; disabled." in html
+    gone = strata.client.post(f"/datamodules/schedules/{schedule}/delete", headers=HX)
+    assert "No schedules: this datamodule is rebuilt only on demand" in gone.get_data(as_text=True)
+
+
+def test_a_report_schedule_is_toggled_in_the_report_forms_section(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    rpt = strata.new_report(dm)
+    schedule = _schedule(
+        strata, f"/datamodules/reports/{rpt}/schedules/new", recipients="ops@example.com"
+    )
+    html = strata.client.post(f"/datamodules/schedules/{schedule}/toggle", headers=HX).get_data(
+        as_text=True
+    )
+    assert _oob_ids(html) == ["report-schedules", "flash-messages"]
+    assert "<code>ops@example.com</code>" in html and "<small>disabled</small>" in html
+    page = strata.client.get(f"/datamodules/reports/{rpt}/edit").get_data(as_text=True)
+    assert '<div id="report-schedules">' in page
+    assert 'hx-confirm="Delete schedule nightly?"' in page

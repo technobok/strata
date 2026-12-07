@@ -14,8 +14,8 @@
             <td>{% if s.enabled %}{{ row.next_run or 'no more runs' }}{% else %}<small>disabled</small>{% endif %}</td>
             <td>{{ row.last_run }}</td>
             <td><div class="actions">
-                {{ post_button(url_for('schedules.toggle', schedule_uuid=s.uuid), 'Disable' if s.enabled else 'Enable') }}
-                {{ post_button(url_for('schedules.delete', schedule_uuid=s.uuid), 'Delete', 'outline secondary small', confirm='Delete schedule ' ~ s.name ~ '?') }}
+                {{ post_button(url_for('schedules.toggle', schedule_uuid=s.uuid), 'Disable' if s.enabled else 'Enable', hx=True) }}
+                {{ post_button(url_for('schedules.delete', schedule_uuid=s.uuid), 'Delete', 'outline secondary small', confirm='Delete schedule ' ~ s.name ~ '?', hx=True) }}
             </div></td>
         </tr>
         {% endfor %}

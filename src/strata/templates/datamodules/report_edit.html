@@ -108,15 +108,7 @@
 </div>
 
 <hr>
-<div class="section-header">
-    <h2 id="schedules">Schedules{{ help_link('checks', 'scheduled-runs-and-mail') }}</h2>
-    <a href="{{ url_for('schedules.report_new', report_uuid=report.uuid) }}" role="button" class="outline small">New schedule</a>
-</div>
-{% if schedules %}
-{% include "schedules/_table.html" %}
-{% else %}
-<p>No schedules: this report runs only when someone runs it.</p>
-{% endif %}
+{% include "datamodules/_report_schedules.html" %}
 
 <h2 id="runs">Runs{{ help_link('checks', 'runs') }}</h2>
 {% if runs %}

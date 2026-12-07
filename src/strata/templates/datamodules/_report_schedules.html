@@ -1,0 +1,12 @@
+{# The report form's schedules (a section: schedules.toggle/delete answer HTMX with it). #}
+<div id="report-schedules"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="section-header">
+    <h2 id="schedules">Schedules{{ help_link('checks', 'scheduled-runs-and-mail') }}</h2>
+    <a href="{{ url_for('schedules.report_new', report_uuid=report.uuid) }}" role="button" class="outline small">New schedule</a>
+</div>
+{% if schedules %}
+{% include "schedules/_table.html" %}
+{% else %}
+<p>No schedules: this report runs only when someone runs it.</p>
+{% endif %}
+</div>
