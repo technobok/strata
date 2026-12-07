@@ -121,6 +121,13 @@ def test_without_javascript_the_menu_posts_and_comes_back(strata: Strata, rpt: s
     assert _heads(strata.client.get(f"/r/{rpt}.html").get_data(as_text=True)) == ["region"]
 
 
+def test_the_menu_saves_on_a_tick_box_change_only(strata: Strata, rpt: str) -> None:
+    # SortableJS fires a bubbling `change` each time a dragged line passes another:
+    # a plain `change` trigger posted mid-drag and replaced the line being dragged.
+    page = strata.client.get(f"/r/{rpt}.html").get_data(as_text=True)
+    assert """hx-trigger="end, change[target.type=='checkbox'], submit\"""" in page
+
+
 def test_the_last_shown_column_stays(strata: Strata, rpt: str) -> None:
     refused = _menu(strata, rpt, shown=[])
     assert refused.status_code == 400

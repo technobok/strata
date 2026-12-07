@@ -1,13 +1,16 @@
 {# The Columns menu (services/views): every column a viewer can show, in the person's
    order. Dragging a line (or a table header) posts on SortableJS's `end`, a tick on
-   `change`, the ↑/↓ and Reset buttons on submit: one form, saved for this person and
-   answered with the table and this menu (htmx). Without JS it is a plain form. The
-   only shown column cannot be hidden (its tick box is disabled and sent hidden). #}
+   a tick box's `change`, the ↑/↓ and Reset buttons on submit: one form, saved for
+   this person and answered with the table and this menu (htmx). SortableJS also fires
+   a bubbling `change` of its own each time a dragged line passes another, so the
+   `change` trigger takes tick boxes only: posting mid-drag replaced the line being
+   dragged. Without JS it is a plain form. The only shown column cannot be hidden
+   (its tick box is disabled and sent hidden). #}
 {% if columns_menu %}
 <details class="columns-menu"{% if columns_menu.open %} open{% endif %}>
     <summary class="outline small" role="button">Columns</summary>
     <form method="post" action="{{ columns_menu.action }}" class="columns-form"
-          hx-post="{{ columns_menu.action }}" hx-trigger="end, change, submit"
+          hx-post="{{ columns_menu.action }}" hx-trigger="end, change[target.type=='checkbox'], submit"
           hx-target="#report-container" hx-swap="innerHTML">
         {{ csrf_field() }}
         {% for name in columns_menu.report_order %}<input type="hidden" name="report_order" value="{{ name }}">{% endfor %}

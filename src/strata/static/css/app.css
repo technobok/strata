@@ -572,6 +572,20 @@ table.reads td code {
     margin: 0;
 }
 
+/* The Columns and ＋ Filter buttons: the chevron centred on the small text. Pico
+   floats a chevron one line-height tall, which sits low beside a .small label. */
+:is(.columns-menu, .filter-menu) > summary {
+    display: inline-flex;
+    align-items: center;
+}
+:is(.columns-menu, .filter-menu) > summary::after {
+    float: none;
+    width: 0.9em;
+    height: 0.9em;
+    background-position: center;
+    background-size: 0.9em auto;
+}
+
 /* The Columns menu: a panel under its button, one line per column. */
 .columns-menu {
     position: relative;

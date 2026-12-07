@@ -141,6 +141,25 @@ htmx.onLoad(function(elt) {
     });
 });
 
+// The Columns and ＋ Filter menus close on a press outside them (pointerdown, so a
+// drag that ends outside the menu does not close it) and on Escape.
+(function() {
+    var OPEN = 'details.columns-menu[open], details.filter-menu[open]';
+    document.addEventListener('pointerdown', function(event) {
+        document.querySelectorAll(OPEN).forEach(function(menu) {
+            if (!menu.contains(event.target)) { menu.open = false; }
+        });
+    });
+    document.addEventListener('keydown', function(event) {
+        if (event.key !== 'Escape') { return; }
+        document.querySelectorAll(OPEN).forEach(function(menu) {
+            var inside = menu.contains(document.activeElement);
+            menu.open = false;
+            if (inside) { menu.querySelector('summary').focus(); }
+        });
+    });
+})();
+
 // The Columns menu stays as it was across its own swap: open while it is used,
 // closed when a heading was dragged with it shut.
 document.addEventListener('htmx:configRequest', function(event) {
