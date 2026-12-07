@@ -2,6 +2,7 @@
 result as an Excel workbook (2026-12-07, as the other apps' consoles do)."""
 
 import io
+import re
 
 from openpyxl import load_workbook
 
@@ -97,3 +98,18 @@ def test_export_is_for_admins_only(strata: Strata) -> None:
     )
     assert resp.status_code == 302 and resp.headers["Location"] == "/"  # admin_required
     assert "Content-Disposition" not in resp.headers
+
+
+def test_execute_swaps_the_result_in_place_and_shows_at_most_1000_rows(strata: Strata) -> None:
+    # S10j: over HTMX the answer is the result only (the editor stays as it is).
+    page = strata.client.get("/admin/sql").get_data(as_text=True)
+    assert 'hx-post="/admin/sql" hx-target="#sql-results" hx-swap="outerHTML">Execute' in page
+    many = "SELECT 1 AS n FROM sqlite_master a, sqlite_master b"
+    resp = strata.client.post("/admin/sql", data={"query": many}, headers={"HX-Request": "true"})
+    html = resp.get_data(as_text=True)
+    assert '<div id="sql-results">' in html
+    assert "<textarea" not in html and "<html" not in html
+    assert html.count("<tr>") == 1 + 1000  # the heading row and the first 1,000
+    total = re.search(r"([\d,]+) rows returned\. The first 1,000 are shown", html)
+    assert total is not None and int(total.group(1).replace(",", "")) > 1000
+    assert "<strong>Export XLSX</strong> downloads them all." in html

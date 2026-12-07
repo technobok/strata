@@ -280,14 +280,19 @@ def _console_query(query: str) -> tuple[list[str], list[tuple], str | None]:
     return columns, rows, None
 
 
+SHOWN_ROWS = 1000  # the console shows this many; Export XLSX has them all
+
+
 def _console_page(
     query: str, columns: list[str], rows: list[tuple], error: str | None, executed: bool
 ) -> str:
+    """The console (or, over HTMX, its result only: Execute swaps it in place)."""
+    template = "admin/_sql_results.html" if request.headers.get("HX-Request") else "admin/sql.html"
     return render_template(
-        "admin/sql.html",
+        template,
         query=query,
         columns=columns,
-        rows=rows,
+        rows=rows[:SHOWN_ROWS],
         error=error,
         row_count=len(rows),
         executed=executed,

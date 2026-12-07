@@ -28,41 +28,14 @@
     <textarea id="query" name="query" rows="5" class="sql-editor" placeholder="SELECT * FROM report LIMIT 10;">{{ query }}</textarea>
 
     <div class="actions">
-        <button type="submit">Execute</button>
+        {# Execute swaps the results only (HTMX): the editor keeps its text and history. #}
+        <button type="submit" hx-post="{{ url_for('admin.sql_console') }}" hx-target="#sql-results" hx-swap="outerHTML">Execute</button>
         <button type="submit" formaction="{{ url_for('admin.sql_export') }}" class="outline">Export XLSX</button>
         <a href="{{ url_for('admin.index') }}" role="button" class="outline secondary">Back</a>
     </div>
 </form>
 
-{% if error %}
-<article class="error-box">{{ error }}</article>
-{% endif %}
-
-{% if columns %}
-<p>{{ row_count }} row{{ 's' if row_count != 1 }} returned.</p>
-<div class="table-scroll">
-    <table>
-        <thead>
-            <tr>
-                {% for col in columns %}
-                <th>{{ col }}</th>
-                {% endfor %}
-            </tr>
-        </thead>
-        <tbody>
-            {% for row in rows %}
-            <tr>
-                {% for cell in row %}
-                <td>{{ cell if cell is not none else '' }}</td>
-                {% endfor %}
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% elif executed and not error %}
-<p><em>Statement executed; no rows to display.</em></p>
-{% endif %}
+{% include "admin/_sql_results.html" %}
 {% endblock %}
 
 {% block head %}

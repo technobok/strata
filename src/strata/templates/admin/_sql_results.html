@@ -1,0 +1,33 @@
+{# The SQL console's result (Execute swaps it in place over HTMX). At most
+   admin.SHOWN_ROWS rows are shown; Export XLSX has them all. #}
+<div id="sql-results">
+{% if error %}
+<article class="error-box">{{ error }}</article>
+{% endif %}
+
+{% if columns %}
+<p>{{ "{:,}".format(row_count) }} row{{ 's' if row_count != 1 }} returned.{% if row_count > rows | length %} The first {{ "{:,}".format(rows | length) }} are shown; <strong>Export XLSX</strong> downloads them all.{% endif %}</p>
+<div class="table-scroll">
+    <table>
+        <thead>
+            <tr>
+                {% for col in columns %}
+                <th>{{ col }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                {% for cell in row %}
+                <td>{{ cell if cell is not none else '' }}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% elif executed and not error %}
+<p><em>Statement executed; no rows to display.</em></p>
+{% endif %}
+</div>
