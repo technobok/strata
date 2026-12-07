@@ -93,7 +93,7 @@ the data formats, an inline message on the HTML page.
 |---|---|---|
 | Fresh data | 200 with `X-Data-As-Of: <build time>` | 200, "Data as of …" |
 | Stale data (rebuild slow or failed) | 200 with `X-Data-As-Of` and `X-Data-Stale: 1` | 200 with a stale banner |
-| Never built yet | 503 with `Retry-After: 30` | a page that reloads itself |
+| Never built yet | 503 with `Retry-After: 30` | a page that opens the report once its data is ready |
 | Bad argument, filter or key | 400 with the reason | the page with the reason |
 | Not logged in, no API key | 401 | redirect to login |
 | Invalid, disabled, expired or out-of-scope API key | 403 | (keys never open HTML) |

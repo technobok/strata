@@ -38,7 +38,8 @@ When a report is read and its data is stale:
 
 Every response says how old its data is: "Data as of …" on the HTML page,
 `X-Data-As-Of` for the data formats. A datamodule that has never been built returns
-HTTP 503 with `Retry-After` (the HTML page reloads itself).
+HTTP 503 with `Retry-After` (the HTML page checks every 5 seconds and opens the report
+once its data is ready).
 
 ## Builds and the worker
 
