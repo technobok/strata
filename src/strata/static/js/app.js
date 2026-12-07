@@ -68,9 +68,18 @@ htmx.onLoad(function(elt) {
 
 // Full page requests send the browser timezone as a cookie (HTMX ones as a header,
 // above; base.html's body hx-headers carries the CSRF token).
+// A page rendered before the server knew the timezone (no cookie yet: the first page
+// of a browser session) shows its times in UTC: load it once more, now that the
+// cookie is set. Only when the cookie was stored, and once per session.
 (function() {
     var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     document.cookie = 'tz=' + tz + ';path=/;SameSite=Lax';
+    if (!document.getElementById('tz-unknown')) { return; }
+    if (document.cookie.indexOf('tz=') === -1 || sessionStorage.getItem('strata-tz-reload')) {
+        return;
+    }
+    sessionStorage.setItem('strata-tz-reload', '1');
+    location.reload();
 })();
 
 // An HTMX request that fails swaps nothing (htmx's default for 4xx/5xx): say why in

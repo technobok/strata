@@ -85,6 +85,8 @@
     <footer class="container">
         <small>Strata - Reporting System</small>
     </footer>
+    {# After the content, so it knows whether a time on this page fell back to UTC. #}
+    {% if g.get("tz_unknown") and request.method == "GET" %}<div id="tz-unknown" hidden></div>{% endif %}
 
     <!-- Vendor JS -->
     <script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>

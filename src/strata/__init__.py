@@ -7,14 +7,19 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import apsw
-from flask import Flask, render_template, request
+from flask import Flask, g, render_template, request
 
 from strata.config import KEY_MAP, REGISTRY, parse_value
 
 
 def get_user_timezone() -> ZoneInfo:
-    """Get user's timezone from request header or cookie."""
-    tz_name = request.headers.get("X-Timezone") or request.cookies.get("tz") or "UTC"
+    """Get user's timezone from request header or cookie. Without either (the first
+    page of a browser session: app.js sets the cookie once a page has loaded) the
+    times are UTC, and ``g.tz_unknown`` asks base.html to have the page reloaded."""
+    tz_name = request.headers.get("X-Timezone") or request.cookies.get("tz")
+    if not tz_name:
+        g.tz_unknown = True
+        tz_name = "UTC"
     try:
         return ZoneInfo(tz_name)
     except Exception:
