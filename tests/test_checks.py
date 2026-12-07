@@ -228,6 +228,29 @@ def test_save_and_run_saves_what_was_typed_then_runs_it(strata: Strata) -> None:
     assert "Report saved." in page
 
 
+def test_a_run_missing_a_required_value_opens_the_report_to_ask(strata: Strata) -> None:
+    # 2026-12-07: Save and run on a report whose required arguments have no default
+    # saved a failed run ("Argument ... is required"); the report page asks instead.
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    rpt = strata.new_report(dm_uuid)
+    form = _edit_form("Sales", "SELECT * FROM sales WHERE region = $region", then="run")
+    form["arg_required"], form["arg_default"] = ["yes"], [""]
+    resp = strata.client.post(f"/datamodules/reports/{rpt}/edit", data=form)
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/r/{rpt}.html"
+    page = strata.client.get(resp.headers["Location"]).get_data(as_text=True)
+    assert "Report saved." in page
+    assert "Enter a value for region, then press Run. Save a run keeps the result." in page
+    assert "not run yet: fill in the arguments marked <em>needed</em>" in page
+    with strata.app.app_context():
+        from strata.models.report import Report
+
+        report = Report.get_by_uuid(rpt)
+        assert report is not None and ReportRun.recent_for_report(report.id) == []
+    run = _run_now(strata, rpt, region="South")  # Save a run with the value given
+    assert run.status == "ok" and run.row_count == 1
+
+
 def test_save_and_run_refused_runs_nothing_and_keeps_the_typing(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
     strata.build(dm_uuid)
@@ -294,21 +317,21 @@ def test_a_saved_run_records_its_arguments(strata: Strata) -> None:
 def test_empty_and_failed_runs(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()
     neg = strata.new_report(dm_uuid, body=NEGATIVE, name="Negative revenue", check="error")
-    needs = strata.new_report(
+    over = strata.new_report(
         dm_uuid,
-        body="SELECT * FROM sales WHERE region = $region",
-        name="By region",
-        args=[{"name": "region", "type": "text", "widget": "input", "required": "yes"}],
+        body="SELECT * FROM sales WHERE revenue > $n",
+        name="Over",
+        args=[{"name": "n", "type": "integer", "widget": "input", "required": "yes"}],
     )
     strata.build(dm_uuid)
     empty = _run_now(strata, neg)
     assert (empty.status, empty.row_count) == ("empty", 0)
-    failed = _run_now(strata, needs)
+    failed = _run_now(strata, over, n="many")  # a value that is not an integer
     assert failed.status == "error" and failed.snapshot_path is None
-    assert failed.error == "Argument 'region' is required"
-    assert "Argument &#39;region&#39; is required" in strata.client.get(
-        f"/runs/{failed.uuid}"
-    ).get_data(as_text=True)
+    assert failed.error is not None and failed.error.startswith("Argument 'n': ")
+    assert "Argument &#39;n&#39;: " in strata.client.get(f"/runs/{failed.uuid}").get_data(
+        as_text=True
+    )
 
 
 def test_runs_need_a_login_and_run_now_needs_an_owner(strata: Strata) -> None:

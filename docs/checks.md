@@ -71,6 +71,8 @@ can look at that result later however the data changes. Each run records:
 
 **Save and run** on the report's edit page saves the form, then runs the report
 with the default arguments (a refused save runs nothing and keeps what was typed).
+When a required argument has no default, it opens the report instead, which asks
+for the value: press **Run**, then **Save a run**.
 **Save a run** on the report itself runs it with the arguments on screen. Either
 opens the run's page. Leaving an edit page with changes not saved asks first.
 

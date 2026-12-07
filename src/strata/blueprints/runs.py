@@ -87,6 +87,20 @@ def start_run(report: Report, dm: Datamodule, arg_values: dict[str, list[str]]) 
     if datamodule_service.nothing_to_build(dm):
         flash(datamodule_service.NOTHING_TO_BUILD, "error")
         return redirect(url_for("reports.serve", report_uuid=report.uuid, ext="html"))
+    # A required argument with neither a value nor a default: the report page asks
+    # for it (marked "needed"), rather than a run that fails (user, 2026-12-07).
+    missing = [
+        a.name
+        for a in ReportArg.get_for_report(report.id)
+        if a.required and not arg_values.get(a.name) and not (a.default_value or "").strip()
+    ]
+    if missing:
+        flash(
+            f"Enter a value for {', '.join(missing)}, then press Run. Save a run keeps the result.",
+            "info",
+        )
+        page = url_for("reports.serve", report_uuid=report.uuid, ext="html")
+        return redirect(page + (f"?{urlencode(_arg_pairs(arg_values))}" if arg_values else ""))
     version, note = run_service.version_for_web(report, dm)
     run = run_service.run(
         report, dm, arg_values, version=version, data_note=note, triggered_by=g.user.username
