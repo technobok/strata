@@ -495,12 +495,15 @@ SECTIONS = {
 BUILD_SECTIONS = ("status", "problems", "actions", "jobs", "versions", "reports", "files")
 
 
-def _sections(dm: Datamodule, names: Sequence[str], **extra: Any) -> str:
-    """``names``' sections of ``dm``'s page, out of band, then the flash messages.
+def _sections(dm: Datamodule, names: Sequence[str], with_flash: bool = True, **extra: Any) -> str:
+    """``names``' sections of ``dm``'s page, out of band, then the flash messages
+    (not for the status poll: an empty one would clear a message within 2 s).
     ``extra`` overrides the page context (a refused input's typed values and error)."""
+    dm = Datamodule.get_by_id(dm.id) or dm  # as the route left it (a build, a save)
     context = {**_page_context(dm), **extra}
     parts = [render_template(SECTIONS[name], oob=True, **context) for name in names]
-    parts.append(render_template("_flash_oob.html"))
+    if with_flash:
+        parts.append(render_template("_flash_oob.html"))
     return "".join(parts)
 
 
@@ -823,7 +826,9 @@ def _preview_refusal(dm: Datamodule) -> str | None:
 @bp.route("/<uuid>/status")
 @owner_required
 def status(uuid: str) -> str | Response:
-    """HTMX-polled status line; reloads the page once the active build finishes."""
+    """The HTMX-polled status line. Unchanged: 204. Changed while a build is queued or
+    running: the line and the jobs table. Done: the line and every section a build
+    changes, out of band (S10d: no reload, so what the main form holds survives)."""
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -831,11 +836,8 @@ def status(uuid: str) -> str | Response:
     if context["active_jobs"] and request.args.get("seen") == context["status_key"]:
         return Response(status=204)  # unchanged: htmx swaps nothing (a selection stays)
     html = render_template("datamodules/_status.html", datamodule=dm, **context)
-    if not context["active_jobs"]:
-        resp = make_response(html)
-        resp.headers["HX-Refresh"] = "true"
-        return resp
-    return html
+    others = [name for name in BUILD_SECTIONS if name != "status"]
+    return html + _sections(dm, ["jobs"] if context["active_jobs"] else others, with_flash=False)
 
 
 @bp.route("/<uuid>/versions/<version_uuid>/script")
@@ -866,7 +868,7 @@ def version_script(uuid: str, version_uuid: str) -> str:
 
 @bp.route("/<uuid>/build", methods=["POST"])
 @owner_required
-def build(uuid: str) -> Response:
+def build(uuid: str) -> str | Response:
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:
         raise NotFound()
@@ -878,14 +880,18 @@ def build(uuid: str) -> Response:
             dm, f"manual:{g.user.username}", force=True, cascade=cascade
         )
     except datamodule_service.NothingToBuild as exc:
-        flash(str(exc), "error")
-        return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+        return _answer(dm, ("actions",), str(exc), "build_error")
     if job.status == "done":
         flash("Build finished.", "success")
     elif job.status == "failed":
         flash(f"Build failed: {job.error}", "error")
     else:
         flash("Build queued; the worker will run it.", "success")
+    if _is_htmx():
+        # Queued: the status line (now polling) and the jobs; done inline (no worker,
+        # or a test): everything a build changes.
+        queued = job.status not in ("done", "failed")
+        return _sections(dm, ("status", "jobs") if queued else BUILD_SECTIONS)
     return redirect(url_for("datamodules.edit", uuid=dm.uuid))
 
 

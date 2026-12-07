@@ -180,3 +180,37 @@ def test_a_named_key_is_made_refused_and_deleted_in_place(strata: Strata) -> Non
     gone = strata.client.post(f"/datamodules/apikeys/{key_uuid}/delete", headers=HX)
     assert "<td>team</td>" not in gone.get_data(as_text=True)
     assert "Key &#39;team&#39; deleted." in _flash(gone.get_data(as_text=True))
+
+
+def test_build_now_answers_with_what_the_build_changed(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    resp = strata.client.post(f"/datamodules/{dm}/build", headers=HX)  # inline: done
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Location" not in resp.headers
+    assert _oob_ids(html) == [
+        "dm-status",
+        "dm-problems",
+        "dm-actions",
+        "dm-jobs",
+        "dm-versions",
+        "dm-reports",
+        "dm-files",
+        "flash-messages",
+    ]
+    assert "Build finished." in _flash(html) and "Status: <strong>ready</strong>" in html
+
+
+def test_a_queued_build_starts_the_status_poll(strata: Strata) -> None:
+    strata.app.config["WORKER_INLINE"] = False
+    dm = strata.new_datamodule()
+    html = strata.client.post(f"/datamodules/{dm}/build", headers=HX).get_data(as_text=True)
+    assert _oob_ids(html) == ["dm-status", "dm-jobs", "flash-messages"]
+    assert 'hx-trigger="every 2s"' in _section(html, "dm-status")
+    assert "Build queued; the worker will run it." in _flash(html)
+
+
+def test_nothing_to_build_is_said_in_the_actions(strata: Strata) -> None:
+    dm = strata.new_datamodule(script="-- nothing yet")
+    html = strata.client.post(f"/datamodules/{dm}/build", headers=HX).get_data(as_text=True)
+    assert _oob_ids(html) == ["dm-actions", "flash-messages"]
+    assert '<div class="error-box section-error">' in _section(html, "dm-actions")

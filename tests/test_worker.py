@@ -233,14 +233,31 @@ def test_an_unchanged_status_line_is_not_sent_again(queued: Strata) -> None:
     assert changed.status_code == 200 and "No strata-worker" not in changed.get_data(as_text=True)
 
 
-def test_status_fragment_reloads_the_page_when_the_build_is_done(queued: Strata) -> None:
+def test_the_status_poll_brings_the_build_sections_when_the_build_is_done(
+    queued: Strata,
+) -> None:
+    # S10d (2026-12-07): no page reload when a build ends (it lost what the main form
+    # held); the poll's answer carries every section a build changes, out of band.
     dm_uuid = queued.new_datamodule()
     queued.build(dm_uuid)
-    busy = queued.client.get(f"/datamodules/{dm_uuid}/status")
-    assert "HX-Refresh" not in busy.headers
+    busy = queued.client.get(f"/datamodules/{dm_uuid}/status").get_data(as_text=True)
+    assert 'hx-trigger="every 2s"' in busy  # still polling
+    assert re.findall(r'<div id="([\w-]+)" hx-swap-oob="true"', busy) == ["dm-jobs"]
     _worker(queued).drain()
     idle = queued.client.get(f"/datamodules/{dm_uuid}/status")
-    assert idle.headers.get("HX-Refresh") == "true"
+    assert "HX-Refresh" not in idle.headers
+    html = idle.get_data(as_text=True)
+    assert html.lstrip().startswith('<p id="dm-status"')  # the poll's own target
+    assert "hx-trigger" not in html.split("</p>")[0]  # and it stops polling
+    assert re.findall(r'<div id="([\w-]+)" hx-swap-oob="true"', html) == [
+        "dm-problems",
+        "dm-actions",
+        "dm-jobs",
+        "dm-versions",
+        "dm-reports",
+        "dm-files",
+    ]  # no flash block: an empty one would clear a message on the page
+    assert "Status: <strong>ready</strong>" in html and "live" in html
 
 
 def test_admin_page_lists_live_workers(queued: Strata) -> None:
