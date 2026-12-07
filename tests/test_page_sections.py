@@ -321,3 +321,68 @@ def test_a_refused_main_form_answers_with_the_reason_only(strata: Strata) -> Non
     form_html = page.split("data-unsaved-warning", 1)[1].split("</form>", 1)[0]
     assert '<div id="dm-form-error">' in form_html  # beside Save, inside the form
     assert 'hx-swap="none"' in page.split("data-unsaved-warning", 1)[1].split(">", 1)[0]
+
+
+def _report_form(name: str, body: str, **extra: str) -> dict:
+    return {"name": name, "description": "", "body_sql": body, **extra}
+
+
+def test_the_report_form_saves_in_place(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    rpt = strata.new_report(dm)
+    page = strata.client.get(f"/datamodules/reports/{rpt}/edit").get_data(as_text=True)
+    assert f'hx-post="/datamodules/reports/{rpt}/edit" hx-swap="none"' in page
+    form_html = page.split("data-unsaved-warning", 1)[1].split("</form>", 1)[0]
+    assert '<div id="report-error">' in form_html  # beside Save
+    resp = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit",
+        data=_report_form("Renamed", "SELECT region FROM sales"),
+        headers=HX,
+    )
+    html = resp.get_data(as_text=True)
+    assert _oob_ids(html) == ["report-title", "report-problem", "report-error", "flash-messages"]
+    assert '<h1 id="report-title" hx-swap-oob="true">Renamed</h1>' in html
+    assert "Report saved." in _flash(html)
+    assert json.loads(resp.headers["HX-Trigger"]) == {"form-saved": {"title": "Renamed — Strata"}}
+
+
+def test_a_refused_report_form_answers_with_the_reason_only(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    rpt = strata.new_report(dm)
+    resp = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit",
+        data=_report_form("Sales", "SELECT * FROM no_such_table"),
+        headers=HX,
+    )
+    html = resp.get_data(as_text=True)
+    assert _oob_ids(html) == ["report-error"] and "no_such_table" in html
+    assert "HX-Trigger" not in resp.headers
+
+
+def test_save_and_run_over_htmx_opens_the_run_or_the_report(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    rpt = strata.new_report(dm)
+    ran = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit",
+        data=_report_form("Sales", "SELECT * FROM sales", then="run"),
+        headers=HX,
+    )
+    assert ran.status_code == 200 and ran.headers["HX-Redirect"].startswith("/runs/")
+    asks = strata.client.post(
+        f"/datamodules/reports/{rpt}/edit",
+        data=_report_form("Sales", "SELECT * FROM sales WHERE region = $region", then="run")
+        | {
+            "arg_name": ["region"],
+            "arg_type": ["text"],
+            "arg_widget": ["input"],
+            "arg_required": ["yes"],
+            "arg_default": [""],
+            "arg_constraint": [""],
+            "arg_description": [""],
+        },
+        headers=HX,
+    )
+    assert asks.headers["HX-Redirect"] == f"/r/{rpt}.html"

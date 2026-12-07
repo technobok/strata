@@ -1,0 +1,8 @@
+{# A report that no longer runs on its data (found after a build; a section, cleared by a
+   save that runs). #}
+<div id="report-problem"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if report and report.problem and not error %}
+<div class="error-box report-problem"><strong>This report does not run on the data of {{ datamodule.path }}</strong> (found after its last build): every page, run, schedule and Excel link of it fails until it is fixed.
+{{ report.problem }}</div>
+{% endif %}
+</div>

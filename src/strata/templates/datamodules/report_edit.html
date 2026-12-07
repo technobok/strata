@@ -25,19 +25,15 @@
 
 {% block content %}
 <hgroup>
-    <h1>{% if report %}{{ report.name }}{% else %}New Report{% endif %}</h1>
+    {% if report %}{% include "datamodules/_report_title.html" %}{% else %}<h1>New Report</h1>{% endif %}
     <p>Datamodule: <a href="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}">{{ datamodule.path }}</a></p>
 </hgroup>
 
-{% if error %}
-<div class="error-box report-error">{{ error }}</div>
-{% elif report and report.problem %}
-<div class="error-box report-problem"><strong>This report does not run on the data of {{ datamodule.path }}</strong> (found after its last build): every page, run, schedule and Excel link of it fails until it is fixed.
-{{ report.problem }}</div>
-{% endif %}
+{% include "datamodules/_report_problem.html" %}
 
 <form method="post" data-unsaved-warning
-      action="{% if report %}{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}{% else %}{{ url_for('datamodules.report_new', uuid=datamodule.uuid) }}{% endif %}">
+      action="{% if report %}{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}{% else %}{{ url_for('datamodules.report_new', uuid=datamodule.uuid) }}{% endif %}"
+      {% if report %}hx-post="{{ url_for('datamodules.report_edit', report_uuid=report.uuid) }}" hx-swap="none"{% endif %}>
     {{ csrf_field() }}
     <label>Name
         <input type="text" name="name" value="{{ draft.name }}" required>
@@ -90,6 +86,8 @@
         </label>
     </fieldset>
 
+    {# Beside Save, where a refusal is seen (an in-place save does not move the page). #}
+    {% include "datamodules/_report_error.html" %}
     <div class="actions">
         <button type="submit">{% if report %}Save{% else %}Create{% endif %}</button>
         {% if report and not nothing_to_build(datamodule) %}

@@ -971,10 +971,39 @@ def report_edit(report_uuid: str) -> str | Response:
             if request.form.get("then") == "run" and saved is not None:
                 from strata.blueprints.runs import start_run
 
-                return start_run(saved, dm, {})  # Save and run: the defaults, as Run now
+                # Save and run: the defaults, as Run now; over HTMX the run (or the
+                # report page asking for a value) opens with HX-Redirect.
+                return htmx_redirect(start_run(saved, dm, {}))
+            if _is_htmx() and saved is not None:
+                parts = [
+                    render_template(t, oob=True, report=saved, datamodule=dm, error=None)
+                    for t in _REPORT_SAVED
+                ]
+                html = "".join(parts) + render_template("_flash_oob.html")
+                return form_saved(html, f"{saved.name} — Strata")
             return redirect(url_for("datamodules.report_edit", report_uuid=report.uuid))
+        if _is_htmx():
+            return render_template("datamodules/_report_error.html", oob=True, error=error)
         return _report_form(dm, Report.get_by_uuid(report_uuid), error)
     return _report_form(dm, report)
+
+
+# What an in-place save of the report form brings back (S10g).
+_REPORT_SAVED = (
+    "datamodules/_report_title.html",
+    "datamodules/_report_problem.html",
+    "datamodules/_report_error.html",
+)
+
+
+def htmx_redirect(resp: Response) -> Response:
+    """A redirect answered to HTMX becomes ``HX-Redirect`` (htmx would otherwise fetch
+    the next page and try to swap it into this one); anything else is unchanged."""
+    if _is_htmx() and resp.status_code in (301, 302, 303):
+        out = make_response("", 200)
+        out.headers["HX-Redirect"] = resp.headers["Location"]
+        return out
+    return resp
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,4 @@
+{# Why the report form was not saved (a section, beside Save). #}
+<div id="report-error"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if error %}<div class="error-box report-error">{{ error }}</div>{% endif %}
+</div>
