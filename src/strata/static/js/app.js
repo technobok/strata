@@ -162,6 +162,13 @@ htmx.onLoad(function(elt) {
         document.querySelectorAll('form[data-unsaved-warning]').forEach(function(form) {
             var entry = { form: form, saved: state(form), saving: false };
             form.addEventListener('submit', function() { entry.saving = true; });
+            // Saved in place over HTMX (S10): no page leaves, so the guard stays on;
+            // a save that went through (the form-saved event) is the new snapshot.
+            form.addEventListener('htmx:afterRequest', function() { entry.saving = false; });
+            form.addEventListener('form-saved', function(event) {
+                entry.saved = state(form);
+                if (event.detail && event.detail.title) { document.title = event.detail.title; }
+            });
             guarded.push(entry);
         });
     });

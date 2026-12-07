@@ -11,9 +11,9 @@
 
 {% if datamodule %}{% include "datamodules/_dm_problems.html" %}{% endif %}
 
-{% include "datamodules/_dm_form_error.html" %}
 <form method="post" data-unsaved-warning
-      action="{% if datamodule %}{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}{% else %}{{ url_for('datamodules.new') }}{% endif %}">
+      action="{% if datamodule %}{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}{% else %}{{ url_for('datamodules.new') }}{% endif %}"
+      {% if datamodule %}hx-post="{{ url_for('datamodules.edit', uuid=datamodule.uuid) }}" hx-swap="none"{% endif %}>
     {{ csrf_field() }}
     <label>Path
         <input type="text" name="path" value="{{ draft.path }}"
@@ -97,6 +97,8 @@
     </div>
     <div id="script-preview"></div>
     {% endif %}
+    {# Beside Save, where the refusal is seen (an in-place save does not move the page). #}
+    {% include "datamodules/_dm_form_error.html" %}
     <button type="submit">{% if datamodule %}Save{% else %}Create{% endif %}</button>
 </form>
 

@@ -466,7 +466,12 @@ def edit(uuid: str) -> str | Response:
                 flash("Datamodule saved.", "success")
             if lists is not None:
                 _warn_dependants(dm)
+            if _is_htmx():
+                saved = page_sections(dm, ("title", "status", "problems", "form-error", "actions"))
+                return form_saved(saved, f"{path} — Strata")
             return redirect(url_for("datamodules.edit", uuid=dm.uuid))
+        if _is_htmx():
+            return page_sections(dm, ("form-error",), error=error)  # what was typed stays
 
     return render_template("datamodules/edit.html", **_page_context(dm, error=error))
 
@@ -511,6 +516,15 @@ def page_sections(
 
 def _is_htmx() -> bool:
     return bool(request.headers.get("HX-Request"))
+
+
+def form_saved(html: str, title: str) -> Response:
+    """An in-place save's answer: ``html`` (its sections) and the ``form-saved`` event,
+    on which app.js takes the form's new unsaved-changes snapshot and sets the
+    browser tab's ``title`` (a renamed datamodule or report)."""
+    resp = make_response(html)
+    resp.headers["HX-Trigger"] = json.dumps({"form-saved": {"title": title}})
+    return resp
 
 
 def _answer(

@@ -4,6 +4,7 @@ and the flash messages; a refusal comes back in its own section with what was ty
 A plain post (no JavaScript) still redirects as before (the other test files)."""
 
 import io
+import json
 import re
 
 from tests.conftest import Strata
@@ -259,3 +260,64 @@ def test_a_report_schedule_is_toggled_in_the_report_forms_section(strata: Strata
     page = strata.client.get(f"/datamodules/reports/{rpt}/edit").get_data(as_text=True)
     assert '<div id="report-schedules">' in page
     assert 'hx-confirm="Delete schedule nightly?"' in page
+
+
+def _main_form(strata: Strata, dm: str) -> dict:
+    """The main form's fields as the page has them (what a browser would post)."""
+    with strata.app.app_context():
+        from strata.models.datamodule import Datamodule
+
+        found = Datamodule.get_by_uuid(dm)
+        assert found is not None
+    return {
+        "path": found.path,
+        "description": "",
+        "tags_present": "1",
+        "tags": "",
+        "ttl_seconds": "",
+        "retention_kind": "count",
+        "retention_count": "5",
+        "retention_age_seconds": "",
+        "build_queue": "default",
+        "build_script": found.build_script,
+    }
+
+
+def test_the_main_form_saves_in_place(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    strata.build(dm)
+    form = _main_form(strata, dm) | {
+        "path": "test/renamed",
+        "build_script": "CREATE TABLE t AS SELECT 2 AS x",
+    }
+    resp = strata.client.post(f"/datamodules/{dm}/edit", data=form, headers=HX)
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Location" not in resp.headers
+    assert _oob_ids(html) == [
+        "dm-title",
+        "dm-status",
+        "dm-problems",
+        "dm-form-error",
+        "dm-actions",
+        "flash-messages",
+    ]
+    assert '<h1 id="dm-title" hx-swap-oob="true">test/renamed</h1>' in html
+    assert "<strong>stale</strong>" in _section(html, "dm-status")  # the script changed
+    assert "Its build script changed" in _flash(html)
+    assert json.loads(resp.headers["HX-Trigger"]) == {
+        "form-saved": {"title": "test/renamed — Strata"}
+    }
+
+
+def test_a_refused_main_form_answers_with_the_reason_only(strata: Strata) -> None:
+    dm = strata.new_datamodule()
+    form = _main_form(strata, dm) | {"path": "bad path!"}
+    resp = strata.client.post(f"/datamodules/{dm}/edit", data=form, headers=HX)
+    html = resp.get_data(as_text=True)
+    assert _oob_ids(html) == ["dm-form-error", "flash-messages"]  # the form is not swapped
+    assert '<div class="error-box datamodule-error">Not saved: ' in html
+    assert "HX-Trigger" not in resp.headers
+    page = strata.client.get(f"/datamodules/{dm}/edit").get_data(as_text=True)
+    form_html = page.split("data-unsaved-warning", 1)[1].split("</form>", 1)[0]
+    assert '<div id="dm-form-error">' in form_html  # beside Save, inside the form
+    assert 'hx-swap="none"' in page.split("data-unsaved-warning", 1)[1].split(">", 1)[0]
