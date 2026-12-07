@@ -213,13 +213,6 @@ def test_edit_page_shows_jobs_and_a_missing_worker(queued: Strata) -> None:
     page = queued.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
     assert "manual:tester" in page
     assert "No strata-worker has checked in" in page
-    assert 'hx-trigger="every 30s"' in page  # polls slowly while nothing can build it
-    with queued.app.app_context():
-        from strata.models.worker_process import WorkerProcess
-
-        WorkerProcess.register("box:42:abc", "box", 42, ["default"], 1)
-    page = queued.client.get(f"/datamodules/{dm_uuid}/edit").get_data(as_text=True)
-    assert "No strata-worker has checked in" not in page
     assert 'hx-trigger="every 2s"' in page  # polls while the build is queued
 
 

@@ -1,7 +1,7 @@
-{# Build-status line; polled while a build is queued or running (datamodules.status):
-   every 2 s, or every 30 s while no worker is alive to start the build. The poll
-   sends the line's key back and an unchanged line answers 204 (no swap). #}
-<p id="dm-status"{% if active_jobs %} hx-get="{{ url_for('datamodules.status', uuid=datamodule.uuid) }}" hx-trigger="every {{ '30s' if worker_missing else '2s' }}" hx-vals='{"seen": "{{ status_key }}"}' hx-swap="outerHTML"{% endif %}>
+{# Build-status line; polled every 2 s while a build is queued or running
+   (datamodules.status), so a worker coming up shows at once. The poll sends the
+   line's key back and an unchanged line answers 204: nothing is redrawn. #}
+<p id="dm-status"{% if active_jobs %} hx-get="{{ url_for('datamodules.status', uuid=datamodule.uuid) }}" hx-trigger="every 2s" hx-vals='{"seen": "{{ status_key }}"}' hx-swap="outerHTML"{% endif %}>
     Status: <strong>{{ datamodule.build_status }}</strong>
     {% if datamodule.live_version_id %} · live version set{% endif %}
     {% if datamodule.live_version_id and datamodule.valid_until %} · <strong>stale</strong>: the build script changed after the live version was built; the next read or scheduled run rebuilds it, or press Build{% endif %}
