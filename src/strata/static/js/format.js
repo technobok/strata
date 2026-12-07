@@ -1,6 +1,7 @@
-// The Format page (templates/formatting/page.html): every change to the settings is
-// posted to the preview endpoint (after a pause in typing), which answers with the
-// problems by field, each column's sample and the preview table. Fields with a problem
+// The Format page (templates/formatting/page.html): the form posts every change to the
+// preview endpoint over HTMX (its hx-trigger; no fetch, S10h), which answers with the
+// preview and the problems summary out of band and #format-state, whose data-* JSON
+// (problems by field, each column's samples) is applied here: fields with a problem
 // get aria-invalid and their message beside them. Saving works without this script:
 // the server checks the same rules and shows the same messages.
 (function () {
@@ -8,10 +9,6 @@
 
     var form = document.getElementById('format-form');
     if (!form) { return; }
-    var url = form.dataset.preview;
-    var timer = null;
-    var sent = 0;
-
     function apply(data) {
         form.querySelectorAll('[data-field]').forEach(function (el) {
             var msg = data.problems[el.dataset.field] || '';
@@ -33,31 +30,18 @@
             if (fmt) { fmt.textContent = s.format; }
             if (link) { link.textContent = s.link; }
         });
-        var summary = document.getElementById('format-problems');
-        summary.replaceChildren.apply(summary, data.summary.map(function (m) {
-            var div = document.createElement('div');
-            div.textContent = m;
-            return div;
-        }));
-        summary.hidden = data.summary.length === 0;
         var refused = document.querySelector('.format-error');
         if (refused) { refused.remove(); } // it described the settings before this change
-        document.getElementById('format-preview').innerHTML = data.preview;
     }
 
-    function check() {
-        var mine = ++sent;
-        var csrf = document.querySelector('meta[name="csrf-token"]').content;
-        fetch(url, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json', 'X-CSRF-Token': csrf } })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) { if (data && mine === sent) { apply(data); } })
-            .catch(function () { /* the next change tries again; Save still checks */ });
-    }
-
-    function later() {
-        clearTimeout(timer);
-        timer = setTimeout(check, 400);
-    }
+    // A check's answer: htmx swaps #format-state in (out of band); apply what it holds.
+    htmx.onLoad(function (elt) {
+        if (elt.id !== 'format-state') { return; }
+        apply({
+            problems: JSON.parse(elt.dataset.problems || '{}'),
+            samples: JSON.parse(elt.dataset.samples || '{}')
+        });
+    });
 
     // A swatch for a style word: "Aa" in its class (static/css/styles.css), or in the
     // exact shade, inside a neutral frame so it reads on any chip.
@@ -115,10 +99,11 @@
         });
     }
 
+    // A rule row added or removed (app.js): number the rows before htmx (listening for
+    // the same event, registered later) sends the check.
     form.addEventListener('rows-changed', function () {
         renumber();
         attach(form);
-        later();
     });
     attach(form);
 
@@ -126,8 +111,7 @@
     // quoted SQL name) in a rule's condition.
     form.addEventListener('change', function (e) {
         var pick = e.target.closest('select[data-insert-into]');
-        if (!pick) { later(); return; }
-        if (!pick.value) { return; }
+        if (!pick || !pick.value) { return; }
         var input = document.getElementById(pick.dataset.insertInto);
         var text = 'quote' in pick.dataset
             ? '"' + pick.value.replace(/"/g, '""') + '"'
@@ -140,9 +124,7 @@
         pick.value = '';
         input.focus();
         input.setSelectionRange(at + text.length, at + text.length);
-        later();
     });
-    form.addEventListener('input', later);
     form.addEventListener('focusout', function (e) {
         var input = e.target;
         if (input.id && document.querySelector('select[data-insert-into="' + input.id + '"]')) {

@@ -1,0 +1,6 @@
+{# The Format page's live check (formatting.preview, HTMX, out of band): the preview,
+   the problems summary, and #format-state, whose data-* JSON format.js applies to the
+   fields (each field's problem and aria-invalid, each column's samples). #}
+<div id="format-preview" hx-swap-oob="innerHTML">{% if view %}{% include "formatting/_preview.html" %}{% endif %}</div>
+<div id="format-problems" class="error-box" hx-swap-oob="true"{% if not summary %} hidden{% endif %}>{% for message in summary %}<div>{{ message }}</div>{% endfor %}</div>
+<div id="format-state" hidden hx-swap-oob="true" data-problems='{{ problems | tojson }}' data-samples='{{ samples | tojson }}'></div>

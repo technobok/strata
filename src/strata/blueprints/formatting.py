@@ -10,7 +10,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 from werkzeug.exceptions import BadRequest, NotFound
 from werkzeug.wrappers import Response
 
@@ -64,28 +64,30 @@ def page(report_uuid: str) -> str | Response:
 
 @bp.route("/<report_uuid>/format/preview", methods=["POST"])
 @owner_required
-def preview(report_uuid: str) -> Response:
-    """The draft's problems (by field), each column's sample and the preview page, as
-    JSON for the page's script."""
+def preview(report_uuid: str) -> str:
+    """The draft checked and shown (HTMX, S10h; no fetch): the preview and the problems
+    summary out of band, and #format-state carrying each field's problem and each
+    column's sample, which format.js puts beside the fields."""
     report, dm = _load(report_uuid)
     read_audit.note("preview", dm, report)
     if dm.access_lock:
-        return jsonify({"problems": {}, "summary": [], "samples": {}, "preview": ""})
+        return render_template(
+            "formatting/_preview_answer.html", view=None, problems={}, summary=[], samples={}
+        )
     draft = _draft(presentation.of(report))
     view = _view(report, dm, draft)
     problems: dict[str, str] = {}
     for p in view.problems:
         problems.setdefault(p.field, p.message)
-    return jsonify(
-        {
-            "problems": problems,
-            "summary": [p.message for p in view.problems],
-            "samples": {
-                row.key: {"format": row.shown if row.setting.format else "", "link": row.link}
-                for row in view.rows
-            },
-            "preview": render_template("formatting/_preview.html", view=view),
-        }
+    return render_template(
+        "formatting/_preview_answer.html",
+        view=view,
+        problems=problems,
+        summary=[p.message for p in view.problems],
+        samples={
+            row.key: {"format": row.shown if row.setting.format else "", "link": row.link}
+            for row in view.rows
+        },
     )
 
 

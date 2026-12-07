@@ -3,6 +3,7 @@ typed (the preview endpoint), refused with every problem marked when saved wrong
 previewed on the report's first page. Owners only (tests/test_access_lists.py sweeps
 its routes)."""
 
+import html
 import json
 import re
 from typing import Any
@@ -12,6 +13,23 @@ from tests.test_formatting_render import SCRIPT, _setup
 from tests.test_presentation import _import, _report
 
 COLUMNS = ["Company", "Item", "ItemURL", "Amount", "Sold on", "Path", "Evil", "Nav"]
+
+
+def preview_data(resp: Any) -> dict[str, Any]:
+    """The preview's answer (HTML since S10h: the preview and the summary out of band,
+    #format-state's data-* JSON) in the shape the JSON answer had."""
+    page = resp.get_data(as_text=True)
+    state = re.search(r"data-problems='([^']*)' data-samples='([^']*)'", page)
+    assert state is not None, page[:300]
+    preview = page.split('<div id="format-preview" hx-swap-oob="innerHTML">', 1)[1]
+    preview = preview.split('</div>\n<div id="format-problems"', 1)[0]
+    problems_box = page.split('<div id="format-problems"', 1)[1].split("\n<div id=", 1)[0]
+    return {
+        "problems": json.loads(state.group(1)),
+        "summary": [html.unescape(m) for m in re.findall(r"<div>(.*?)</div>", problems_box)],
+        "samples": json.loads(state.group(2)),
+        "preview": preview,
+    }
 
 
 def _form(**changes: dict[str, str]) -> dict[str, str]:
@@ -125,7 +143,7 @@ def test_the_preview_checks_and_shows_a_draft_without_saving(strata: Strata) -> 
         data=_form(Amount={"format": "#,##0.000"}, Company={"format": "0.00"}),
     )
     assert resp.status_code == 200
-    data = json.loads(resp.get_data(as_text=True))
+    data = preview_data(resp)
     assert data["problems"] == {
         "column:Company:format": 'Company: format: A text column takes @ (e.g. "Item "@) '
         "(at character 1)"
@@ -186,7 +204,7 @@ def test_a_required_argument_without_a_default_is_asked_for(strata: Strata) -> N
     assert "The preview needs a value for <code>co</code>" in page
     assert 'name="arg-co"' in page
     resp = strata.client.post(_url(rpt, "/preview"), data=_form() | {"arg-co": "NZ"})
-    preview = json.loads(resp.get_data(as_text=True))["preview"]
+    preview = preview_data(resp)["preview"]
     assert "The first 1 of 1 row" in preview and "<td>NZ</td>" in preview
 
 
@@ -229,7 +247,19 @@ def test_a_locked_datamodule_shows_no_data(strata: Strata) -> None:
     page = strata.client.get(_url(rpt)).get_data(as_text=True)
     assert "test/lines is locked: x may not read y" in page
     assert "1234.50" not in page and 'id="format-form"' not in page
-    data = json.loads(
-        strata.client.post(_url(rpt, "/preview"), data=_form()).get_data(as_text=True)
-    )
+    data = preview_data(strata.client.post(_url(rpt, "/preview"), data=_form()))
     assert data == {"problems": {}, "summary": [], "samples": {}, "preview": ""}
+
+
+def test_the_page_checks_over_htmx_without_fetch(strata: Strata) -> None:
+    rpt = _setup(strata)
+    page = strata.client.get(_url(rpt)).get_data(as_text=True)
+    assert f'hx-post="/datamodules/reports/{rpt}/format/preview" hx-swap="none"' in page
+    assert 'hx-trigger="input delay:400ms, change, rows-changed" hx-sync="this:replace"' in page
+    assert '<div id="format-state" hidden></div>' in page
+    answer = strata.client.post(_url(rpt, "/preview"), data=_form()).get_data(as_text=True)
+    assert re.findall(r'<div id="([\w-]+)"[^>]*hx-swap-oob=', answer) == [
+        "format-preview",
+        "format-problems",
+        "format-state",
+    ]

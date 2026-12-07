@@ -152,7 +152,11 @@ def test_a_totals_views_group_loads_its_rows_by_htmx(
 
 
 def test_no_hand_written_fetch_is_left() -> None:
-    """Page updates go through htmx (user, 2026-11-27); format.js's preview is S10's."""
+    """Page updates go through htmx (user, 2026-11-27; the Format page's preview since
+    S10h). The one agreed exception: Tom Select's people search (people.js)."""
     js = Path(__file__).parent.parent / "src" / "strata" / "static" / "js"
-    assert "fetch(" not in (js / "app.js").read_text()
-    assert "DOMParser" not in (js / "app.js").read_text()
+    scripts = [f for f in js.glob("*.js") if f.name != "people.js"]
+    assert {f.name for f in scripts} >= {"app.js", "format.js", "sql-editor.js"}
+    for script in scripts:
+        text = script.read_text()
+        assert "fetch(" not in text and "DOMParser" not in text, script.name

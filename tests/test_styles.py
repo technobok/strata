@@ -2,7 +2,6 @@
 step with Strata's tables, theme-aware colours that read in light and dark mode (WCAG),
 rules evaluated by DuckDB with the page's rows, and the Format page's Styles section."""
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -12,7 +11,7 @@ import pytest
 from strata.services import styles
 from strata.services.pico_palette import PALETTE
 from tests.conftest import Strata, as_user
-from tests.test_format_page import _form, _url
+from tests.test_format_page import _form, _url, preview_data
 from tests.test_formatting_render import _setup
 from tests.test_notify import _fire, _schedule
 from tests.test_presentation import _import, _report
@@ -225,7 +224,7 @@ def test_the_format_page_saves_rules_in_page_order(strata: Strata) -> None:
 def test_the_format_page_marks_a_bad_rule(strata: Strata) -> None:
     rpt = _setup(strata)
     form = _rule_form(a=('"Amonut" < 0', "red", []), b=('"Amount" < 0', "rde", []))
-    data = json.loads(strata.client.post(_url(rpt, "/preview"), data=form).get_data(as_text=True))
+    data = preview_data(strata.client.post(_url(rpt, "/preview"), data=form))
     assert data["problems"]["style:2:style"].startswith(
         "Style 2: 'rde' is not a style (did you mean 'red'?)"
     )

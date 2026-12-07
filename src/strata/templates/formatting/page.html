@@ -69,8 +69,11 @@ are checked against them. <a href="{{ url_for('datamodules.edit', uuid=datamodul
 {% else %}
 {% if error %}<div class="error-box format-error">{{ error }}</div>{% endif %}
 
-<form method="post" id="format-form" data-preview="{{ url_for('formatting.preview', report_uuid=report.uuid) }}"
-      data-style-words="{{ style_words }}">
+{# Every change is checked and previewed over HTMX (formatting.preview, 400 ms after
+   typing; a newer check replaces one in flight); Save is the form's own submit. #}
+<form method="post" id="format-form" data-style-words="{{ style_words }}"
+      hx-post="{{ url_for('formatting.preview', report_uuid=report.uuid) }}" hx-swap="none"
+      hx-trigger="input delay:400ms, change, rows-changed" hx-sync="this:replace">
     {{ csrf_field() }}
     <div class="cheat-sheets">
         <details>
@@ -263,6 +266,7 @@ are checked against them. <a href="{{ url_for('datamodules.edit', uuid=datamodul
     {% endif %}
     <div id="format-preview">{% include "formatting/_preview.html" %}</div>
 </form>
+<div id="format-state" hidden></div>
 {% endif %}
 {% endblock %}
 
