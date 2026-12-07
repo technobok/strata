@@ -127,16 +127,21 @@ the same exception mails again until it is fixed.
 
 **The mail** has:
 
-- a subject such as `[WARNING] Negative stock — 7 rows` (a plain report has no
-  severity);
+- a subject such as `[WARNING] Negative stock`: the severity (a plain report has
+  none) and the report's name, the same on every run, so a mail client sorting by
+  subject keeps one report's mail together;
 - a first line with how old the data is, and why if it may be out of date, e.g.
   "Data as of Fri 21 Nov 2026 06:45 NZDT; refresh failed: …" (for a restricted
   datamodule, without the error);
-- the first 20 rows as a table, unless the datamodule is restricted (its viewers
-  are not everyone): then only the count, and the rows stay in Strata (see
-  [Access](access.md#mail-from-a-restricted-datamodule));
-- a link to the saved run, with every row, sorting and downloads. The link needs
-  the `server.public_url` setting.
+- the number of rows, then the first 20 as a table, unless the datamodule is
+  restricted (its viewers are not everyone): then only the count, and the rows stay
+  in Strata (see [Access](access.md#mail-from-a-restricted-datamodule));
+- a link to the saved run, "Full result (7 rows)", with every row, sorting and
+  downloads. The link needs the `server.public_url` setting.
+
+Times in a mail are in the schedule's timezone. Alerts ("build failing", "data is
+stale") have no schedule: they use the first timezone of the setting
+`schedule.timezones`.
 
 There is no attachment: the run page has the downloads.
 

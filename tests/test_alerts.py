@@ -5,6 +5,7 @@ author sees the error), "recovered" on the next success, and "data is stale"
 once when the last success is older than the stale alert.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -52,6 +53,8 @@ def test_a_failing_build_alerts_once_and_then_recovers(strata: Strata, mail: lis
     [failing] = mail
     assert failing.to == ["root@example.com"]
     assert "missing_table" in failing.html and "previous version" in failing.html
+    # Times are in the site's default timezone (the first of schedule.timezones).
+    assert re.search(r"previous version, built \w{3} \d\d \w{3} \d{4} \d\d:\d\d AEST", failing.html)
     assert f'href="https://reports.example.com/strata/datamodules/{dm_uuid}/edit"' in failing.html
 
     strata.set_script(dm_uuid, SALES_SCRIPT)
@@ -126,7 +129,7 @@ def test_a_failed_scheduled_run_goes_to_the_datamodule_alert_list(
     with strata.app.app_context():
         schedule_service.run_due(datetime.now(UTC) + timedelta(hours=1))
     [sent] = mail
-    assert sent.subject == "[FAILED] Costs — the scheduled run failed"
+    assert sent.subject == "[FAILED] Costs"
     assert sent.to == ["alice@example.com", "jsmith@example.com"]
 
 

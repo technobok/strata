@@ -25,9 +25,10 @@ def test_a_restricted_datamodule_mails_no_rows(strata: Strata, mail: list[Any]) 
     assert _schedule(strata, rpt, "jsmith").status_code == 302
     _fire(strata)
     [sent] = mail
-    assert sent.subject == "[ERROR] Negative — 1 row"
-    assert "1 row. Who may read test/sales is restricted, so the rows are not in this mail" in (
-        sent.html
+    assert sent.subject == "[ERROR] Negative"
+    assert (
+        "<p><strong>1 row</strong></p><p>Access to test/sales is restricted; the rows are not included in this mail.</p>"
+        in sent.html
     )
     assert "South" not in sent.html and "<table" not in sent.html
     assert "/runs/" in sent.html  # the link to the run
@@ -172,7 +173,7 @@ def test_a_restricted_failed_run_does_not_quote_its_error(strata: Strata, mail: 
     _schedule(strata, rpt, "jsmith")
     _fire(strata)
     [sent] = mail
-    assert sent.subject == "[FAILED] Cast — the scheduled run failed"
+    assert sent.subject == "[FAILED] Cast"
     assert "North" not in sent.html and f"Error: {NOT_QUOTED}." in sent.html
 
 

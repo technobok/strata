@@ -178,7 +178,7 @@ def test_mail_with_more_rows_than_fit_has_one_total_row(strata: Strata, mail: li
     assert _schedule(strata, rpt, "jsmith").status_code == 302
     _fire(strata)
     [sent] = mail
-    assert "The first 20 of 25 rows" in sent.html
+    assert "<strong>25 rows</strong> (first 20 shown)" in sent.html
     assert "AU total" not in sent.html
     assert re.search(r'font-weight:700;">Total of all 25 rows</td>', sent.html)
     assert re.search(r'font-weight:700;">325\.00</td>', sent.html)  # 1 + … + 25

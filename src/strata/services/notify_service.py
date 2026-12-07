@@ -29,7 +29,7 @@ import duckdb
 from flask import current_app
 from markupsafe import Markup, escape
 
-from strata.config import live_int, live_str
+from strata.config import live_int, live_list, live_str
 from strata.models.datamodule import Datamodule
 from strata.models.report import Report
 from strata.models.report_check import ReportCheck
@@ -322,7 +322,9 @@ def build_run_mail(
     check = ReportCheck.get(report.id)
     count = run.row_count or 0
     prefix = f"[{check.severity.upper()}] " if check else ""
-    subject = f"{prefix}{report.name} — {_rows_word(count)}"
+    # The subject stays the same from run to run, so a mail client sorting by subject
+    # keeps one report's mail together (user, 2026-12-07); the count is in the body.
+    subject = f"{prefix}{report.name}"
 
     timezone = _schedule_timezone(schedule)
     first = f"Data as of {_local(run.data_as_of, timezone)}"
@@ -334,31 +336,29 @@ def build_run_mail(
         # Mail bodies sit in Outbox's shared database: rows of restricted data stay in
         # Strata, behind its viewers list (user decision 2026-11-23).
         view = table_view.TableView()
-        shown = (
-            f"{_rows_word(count)}. Who may read {dm.path} is restricted, so the rows are "
-            "not in this mail: open the run in Strata."
-        )
+        shown = Markup(
+            "<p><strong>{}</strong></p><p>Access to {} is restricted; the rows are not included in this mail.</p>"
+        ).format(_rows_word(count), dm.path)
     else:
         view = _first_rows(run, dm, report)
-        shown = (
-            f"The first {view.data_count} of {_rows_word(count)}:"
-            if count > view.data_count
-            else f"{_rows_word(count)}:"
+        shown = Markup("<p><strong>{}</strong>{}</p>").format(
+            _rows_word(count),
+            f" (first {view.data_count} shown)" if count > view.data_count else "",
         )
     link = run_link(run)
     days = live_int("runs.retention_days")
     if link:
-        more = Markup(
-            '<p><a href="{}">Open the run: all {} with sorting and downloads</a> (kept {} days).</p>'
-        ).format(link, _rows_word(count), days)
+        more = Markup('<p><a href="{}">Full result ({})</a>, available for {} days.</p>').format(
+            link, _rows_word(count), days
+        )
     else:
         more = Markup(
-            "<p>The run is saved in Strata as run <code>{}</code> (kept {} days).</p>"
+            "<p>Full result: run <code>{}</code> in Strata, available for {} days.</p>"
         ).format(run.uuid, days)
     footer = _footer(report, dm, schedule, run)
     html = Markup(
         '<div style="font-family:sans-serif;font-size:14px;">'
-        "{about}<p>{first}.</p><p><strong>{shown}</strong></p>{table}{more}{footer}</div>"
+        "{about}<p>{first}.</p>{shown}{table}{more}{footer}</div>"
     ).format(
         about=text_format.markdown(report.description),
         first=first,
@@ -376,19 +376,19 @@ def build_failure_mail(
     link = run_link(run)
     html = Markup(
         '<div style="font-family:sans-serif;font-size:14px;">'
-        "<p>The scheduled run of <strong>{name}</strong> failed, so its recipients were not "
-        "mailed.</p>{error}{link}{footer}</div>"
+        "<p>The scheduled run of <strong>{name}</strong> failed; its recipients were not "
+        "notified.</p>{error}{link}{footer}</div>"
     ).format(
         name=report.name,
         error=error_html(dm, run.error or "unknown error"),
-        link=Markup('<p><a href="{}">Open the run</a></p>').format(link) if link else "",
+        link=Markup('<p><a href="{}">Run details</a></p>').format(link) if link else "",
         footer=_footer(report, dm, schedule, run),
     )
-    return Mail(to=to, subject=f"[FAILED] {report.name} — the scheduled run failed", html=str(html))
+    return Mail(to=to, subject=f"[FAILED] {report.name}", html=str(html))
 
 
 def _schedule_timezone(schedule: Schedule | None) -> str:
-    """Times in a mail are shown in the schedule's own timezone."""
+    """Times in a mail are shown in the schedule's own timezone (else the default)."""
     from strata.services.schedule_service import Definition
 
     if schedule is not None:
@@ -396,7 +396,14 @@ def _schedule_timezone(schedule: Schedule | None) -> str:
             return Definition.from_json(schedule.schedule_definition).timezone or "UTC"
         except ValueError, KeyError:
             pass
-    return "UTC"
+    return default_timezone()
+
+
+def default_timezone() -> str:
+    """The site's timezone for mail with no schedule of its own (alerts): the first of
+    ``schedule.timezones``, the schedules' default."""
+    zones = live_list("schedule.timezones")
+    return zones[0] if zones else "UTC"
 
 
 def _footer(report: Report, dm: Datamodule, schedule: Schedule | None, run: ReportRun) -> Markup:

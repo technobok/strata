@@ -72,9 +72,17 @@ def _now() -> str:
 
 
 def _when(iso: str | None) -> str:
+    """A time in an alert, in the site's default timezone (as run mail uses)."""
+    from zoneinfo import ZoneInfo
+
+    from strata.services.notify_service import default_timezone
+
     if not iso:
         return "never"
-    return datetime.fromisoformat(iso).astimezone(UTC).strftime("%a %d %b %Y %H:%M UTC")
+    when = datetime.fromisoformat(iso)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(ZoneInfo(default_timezone())).strftime("%a %d %b %Y %H:%M %Z")
 
 
 def build_failed(dm_id: int, triggered_by: str, error: str) -> None:

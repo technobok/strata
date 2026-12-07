@@ -75,9 +75,13 @@ def test_a_check_with_rows_mails_its_recipients(
     [run] = _runs(strata, rpt)
     [sent] = mail
     assert sent.to == ["alice@example.com", "jsmith@example.com", "ops@example.com"]
-    assert sent.subject == "[ERROR] Negative revenue — 1 row"
+    assert sent.subject == "[ERROR] Negative revenue"  # the same every run: no count
     assert "Data as of" in sent.html and "NZDT" in sent.html and "South" in sent.html
-    assert f'href="{PUBLIC_URL}/runs/{run.uuid}"' in sent.html
+    assert "<p><strong>1 row</strong></p>" in sent.html
+    assert (
+        f'<a href="{PUBLIC_URL}/runs/{run.uuid}">Full result (1 row)</a>, available for 30 days.'
+        in sent.html
+    )
     assert run.schedule_id is not None and run.notified_at is not None
     assert run.notify_note == (
         "mailed alice@example.com, jsmith@example.com, ops@example.com; not resolved: "
@@ -106,7 +110,8 @@ def test_a_plain_report_always_mails(strata: Strata, mail: list[Any]) -> None:
     _schedule(strata, rpt, "jsmith")
     _fire(strata)
     [sent] = mail
-    assert sent.subject == "Refunds — 0 rows"
+    assert sent.subject == "Refunds"
+    assert "<p><strong>0 rows</strong></p>" in sent.html
 
 
 def test_a_failed_query_mails_the_admins_only(strata: Strata, mail: list[Any]) -> None:
@@ -117,7 +122,8 @@ def test_a_failed_query_mails_the_admins_only(strata: Strata, mail: list[Any]) -
     _fire(strata)
     [sent] = mail
     assert sent.to == ["root@example.com"]
-    assert sent.subject == "[FAILED] Costs — the scheduled run failed"
+    assert sent.subject == "[FAILED] Costs"
+    assert "failed; its recipients were not notified." in sent.html
     [run] = _runs(strata, rpt)
     assert run.status == "error" and run.notify_note == (
         "query failed: mailed the alert list only (root@example.com)"
@@ -236,7 +242,7 @@ def test_mail_goes_through_outbox(strata: Strata, mail: list[Any], tmp_path) -> 
     [(sender, to, subject, body_type, source)] = rows
     assert (sender, subject, body_type, source) == (
         "strata@example.com",
-        "Sales — 3 rows",
+        "Sales",
         "html",
         "strata",
     )
