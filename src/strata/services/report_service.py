@@ -188,6 +188,23 @@ def resolve(report_uuid: str) -> tuple[Report, Datamodule] | None:
 _PARAM_PREFIX = "arg_"
 
 
+def _without_terminator(sql: str) -> str:
+    """``sql`` without its closing ``;`` (and anything after it: only comments or more
+    ``;``, as validate_select allows one statement). DuckDB's tokenizer gives each
+    token's position and skips comments, so a ``;`` in a string or comment is never
+    taken for it."""
+    try:
+        tokens = duckdb.tokenize(sql)
+    except duckdb.Error:
+        return sql  # the macro's own error says what is wrong
+    end = len(sql)
+    for position, kind in reversed(tokens):
+        if kind != duckdb.token_type.operator or sql[position:end].rstrip()[:1] != ";":
+            break
+        end = position
+    return sql[:end]
+
+
 def _rewrite_body(body: str) -> str:
     """Rewrite ``$arg`` bind syntax to the prefixed macro-parameter reference."""
     scrubbed = template_service._strip_literals(body)
@@ -299,8 +316,10 @@ def _register_macro(
     ``typed`` binds as its own type (``CAST(? AS DATE)``), so a NULL there types
     like a real value would."""
     params = ", ".join(f"{_PARAM_PREFIX}{arg.name}" for arg in args)
-    body = _rewrite_body(body_sql)
-    conn.execute(f"CREATE OR REPLACE TEMP MACRO {macro_name}({params}) AS TABLE ({body})")
+    # A body may end with ";" (2026-12-07: refused as a syntax error inside the
+    # macro's parentheses) or with a "--" comment: the body goes on lines of its own.
+    body = _rewrite_body(_without_terminator(body_sql))
+    conn.execute(f"CREATE OR REPLACE TEMP MACRO {macro_name}({params}) AS TABLE (\n{body}\n)")
 
     # multiselect binds a LIST: give it an explicit element type so an empty
     # selection still types correctly.

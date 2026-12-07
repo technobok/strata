@@ -151,6 +151,48 @@ def test_a_required_argument_without_a_default_binds_as_its_type(strata: Strata)
     assert resp.status_code == 302, resp.get_data(as_text=True)
 
 
+@pytest.mark.parametrize(
+    "ending",
+    [";", " ;\n\n", "; -- the end", "\n-- the end", ";\n;"],
+    ids=["semicolon", "semicolon-blank-lines", "semicolon-comment", "comment", "two"],
+)
+def test_a_body_may_end_with_a_semicolon_or_a_comment(strata: Strata, ending: str) -> None:
+    # 2026-12-07: "select ... where x < $datelt;" was refused: the body sits inside
+    # the macro's parentheses, where ";" is a syntax error (and a final -- comment
+    # swallowed the closing one).
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    body = "SELECT region, revenue FROM sales WHERE revenue >= $min_revenue" + ending
+    rpt = strata.new_report(
+        dm_uuid,
+        body=body,
+        args=[
+            {
+                "name": "min_revenue",
+                "type": "number",
+                "widget": "input",
+                "required": "no",
+                "default": "100",
+            }
+        ],
+    )
+    resp = strata.client.get(f"/r/{rpt}.json")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert len(resp.get_json()) == 2  # 100.0 and 250.5
+    with strata.app.app_context():
+        from strata.models.report import Report
+
+        report = Report.get_by_uuid(rpt)
+        assert report is not None and report.body_sql == body  # kept as typed
+
+
+def test_a_semicolon_in_a_string_stays(strata: Strata) -> None:
+    dm_uuid = strata.new_datamodule()
+    strata.build(dm_uuid)
+    rpt = strata.new_report(dm_uuid, body="SELECT region || ';' AS r FROM sales ORDER BY r;")
+    assert strata.client.get(f"/r/{rpt}.json").get_json()[0] == {"r": "North;"}
+
+
 def test_a_datamodule_with_no_data_yet_saves_any_report(strata: Strata) -> None:
     dm_uuid = strata.new_datamodule()  # never built: nothing to check against
     assert _post_report(strata, dm_uuid, MISSING_TABLE).status_code == 302
