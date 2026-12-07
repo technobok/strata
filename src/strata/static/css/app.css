@@ -534,9 +534,35 @@ table.reads td code {
     box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.3);
 }
 
-/* The Datamodules page: filters, folder links in paths, search snippets, bulk bar. */
-.datamodule-filters input[type="search"] {
-    flex: 1 1 20rem;
+/* The list pages (Reports, Datamodules, Checks; _lists.html): the filter form, the
+   bar above the table (count, export, actions), sortable headings, folder links in
+   paths, search snippets. */
+.list-filters > input[type="search"] {
+    flex: 2 1 20rem;
+}
+.list-filters > .list-filter-check {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+}
+.list-filters > .list-filter-check input {
+    margin: 0;
+}
+.list-filters-note {
+    margin-bottom: 0.5rem;
+}
+.list-bar {
+    margin-bottom: 0.5rem;
+}
+.list-bar > small {
+    margin-right: auto;
+}
+.list-table th a {
+    color: inherit;
+    text-decoration: none;
+    display: block;
+    white-space: nowrap;
 }
 .dm-path .folder {
     color: var(--pico-muted-color);
@@ -547,10 +573,6 @@ table.reads td code {
 }
 .search-hit mark {
     padding: 0 0.1em;
-}
-.bulk-bar {
-    justify-content: space-between;
-    margin-bottom: 0.5rem;
 }
 .delete-plan th {
     white-space: nowrap;
@@ -1023,22 +1045,6 @@ a.help-link:hover {
 }
 
 /* Exceptions overview (/checks) */
-.check-filters {
-    display: flex;
-    gap: 1rem;
-    align-items: center;
-    margin-bottom: 1rem;
-}
-
-.check-filters select {
-    width: auto;
-    margin: 0;
-}
-
-.check-filters label {
-    margin: 0;
-}
-
 tr.check-flagged td {
     background: rgba(255, 200, 80, 0.12);
 }

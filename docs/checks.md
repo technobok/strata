@@ -58,7 +58,9 @@ today's broken data.
   **failing** (the last build failed; hover for the error) or **never built**.
   A check can only be as current as the data it reads.
 
-Filter by severity, or show only flagged checks.
+Search, filter by tag, folder or severity, show only flagged checks, sort by any
+column and export the list: see [The Reports, Datamodules and Checks
+pages](index.md#the-reports-datamodules-and-checks-pages).
 
 ## Runs
 

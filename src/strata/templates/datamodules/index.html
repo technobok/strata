@@ -12,21 +12,8 @@
         {% if is_writer() %}<a href="{{ url_for('datamodules.new') }}" role="button" class="outline">New datamodule</a>{% endif %}
     </div>
 
-    {# Search and tag swap the list (HTMX, 500 ms after typing); without JavaScript the
-       form is a plain GET. The folder (prefix) comes from the paths' links. #}
-    <form id="datamodule-filters" class="inline-form datamodule-filters" method="get"
-          action="{{ url_for('datamodules.index') }}"
-          hx-get="{{ url_for('datamodules.index') }}" hx-target="#datamodule-list"
-          hx-push-url="true" hx-trigger="input delay:500ms, search, submit" hx-sync="this:replace">
-        <input type="search" name="q" value="{{ q }}" aria-label="Search"
-               placeholder="Search paths, descriptions, tags, scripts and report SQL">
-        <select name="tag" aria-label="Tag">
-            <option value="">Any tag</option>
-            {% for name in all_tags %}<option value="{{ name }}"{% if name|lower == tag|lower %} selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select>
-        {% if prefix %}<input type="hidden" name="prefix" value="{{ prefix }}">{% endif %}
-        <button type="submit" class="outline">Search</button>
-    </form>
+    {% import "_lists.html" as lists %}
+    {{ lists.filter_form(listing, 'datamodule-list', all_tags, 'Search paths, descriptions, tags, scripts and report SQL') }}
 
     <div id="datamodule-list">{% include "datamodules/_list.html" %}</div>
 </div>

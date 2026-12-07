@@ -155,7 +155,11 @@ def test_an_htmx_request_gets_the_list_only(strata: Strata) -> None:
     html = resp.get_data(as_text=True)
     assert "<html" not in html and 'aria-label="Select test/a"' in html
     page = strata.client.get("/datamodules/?q=test").get_data(as_text=True)
-    assert 'hx-trigger="input delay:500ms, search, submit"' in page and 'value="test"' in page
+    assert (
+        "hx-trigger=\"input changed delay:500ms from:find input[name='q'], change, search, submit\""
+        in page
+    )
+    assert 'value="test"' in page
 
 
 def _bulk(strata: Strata, *paths: str, confirm: bool = False, headers: dict | None = None):

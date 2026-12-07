@@ -1,5 +1,6 @@
 """The viewer's interface (AC5): the home page lists every report the user can
-open, by datamodule; the nav offers each role only what it can use."""
+open (one table since 2026-12-07: test_lists.py has its search, sort and export);
+the nav offers each role only what it can use."""
 
 import re
 
@@ -22,6 +23,11 @@ def _home(strata: Strata, headers: dict[str, str]) -> str:
     return resp.get_data(as_text=True)
 
 
+def _text(page: str) -> str:
+    """The page as read: tags dropped (a path's folders are links of their own)."""
+    return re.sub(r"<[^>]+>", "", page)
+
+
 def test_home_lists_the_reports_the_user_can_open(strata: Strata) -> None:
     secret = strata.new_datamodule(path="finance/payroll")
     strata.new_report(secret, name="Salaries")
@@ -32,13 +38,14 @@ def test_home_lists_the_reports_the_user_can_open(strata: Strata) -> None:
     strata.new_datamodule(path="sales/empty")  # no reports: not listed
 
     page = _home(strata, OUTSIDER)
-    assert "sales/daily" in page and "Daily sales" in page and "sales/empty" not in page
-    assert "finance/payroll" not in page and "Salaries" not in page
+    text = _text(page)
+    assert "sales/daily" in text and "Daily sales" in text and "sales/empty" not in text
+    assert "finance/payroll" not in text and "Salaries" not in text
     assert '<span class="severity severity-error">error</span>' in page
     assert "/datamodules/" not in page  # no datamodule links, no New Datamodule
 
     page = _home(strata, VIEWER)
-    assert "finance/payroll" in page and "Salaries" in page
+    assert "finance/payroll" in _text(page) and "Salaries" in page
     assert f"/datamodules/{secret}/edit" not in page
     assert f"/datamodules/{secret}/edit" in _home(strata, ALICE)  # its owner
 

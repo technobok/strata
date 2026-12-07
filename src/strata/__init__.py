@@ -7,7 +7,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import apsw
-from flask import Flask, g, render_template, request
+from flask import Flask, g, request
 
 from strata.config import KEY_MAP, REGISTRY, parse_value
 
@@ -209,12 +209,12 @@ def _build_app(app: Flask) -> Flask:
     )
 
     @app.route("/")
-    def index() -> str:
-        """Home: every report the signed-in user can open (the viewers' way in)."""
-        from flask import g
+    def index() -> Any:
+        """Home: the Reports page, every report the signed-in user can open (the
+        viewers' way in; blueprints/report_list)."""
+        from strata.blueprints import report_list
 
-        groups = access.readable_reports() if g.get("user") is not None else []
-        return render_template("index.html", groups=groups)
+        return report_list.page()
 
     return app
 

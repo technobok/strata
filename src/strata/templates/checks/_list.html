@@ -1,0 +1,31 @@
+{# The Checks list (lists: _lists.html): the page includes it, and a search, filter,
+   folder or sort swaps it (HTMX, with the filter form's state out of band). #}
+{% import "_lists.html" as lists %}
+{% if oob %}{{ lists.state(listing, oob=True) }}{% endif %}
+{{ lists.bar(listing, target, rows | length, search_note) }}
+{% if rows %}
+<table class="list-table checks-table">
+    <thead>
+        <tr>{% for h in headings %}{{ lists.heading(h, target) }}{% endfor %}</tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        {% set item = row.item %}
+        <tr class="{% if item.flagged %}check-flagged{% endif %}">
+            <td><span class="severity severity-{{ item.check.severity }}">{{ item.check.severity }}</span>{% if item.check.gate %} <span class="severity severity-gate" title="Runs inside each build">gate</span>{% endif %}</td>
+            <td><a href="{{ url_for('reports.serve', report_uuid=row.report.uuid, ext='html') }}">{{ row.report.name }}</a>{{ lists.found_line(row.found) }}</td>
+            <td class="dm-path">{{ lists.path_links(listing, target, row.dm.path, url_for('datamodules.edit', uuid=row.dm.uuid) if can_own(row.dm) else none) }}</td>
+            <td>{{ lists.tag_badges(listing, target, row.tags) }}</td>
+            <td>{% if item.last_run %}<a href="{{ url_for('runs.view', run_uuid=item.last_run.uuid) }}">{{ item.last_run.finished_at | localdatetime }}</a>{% else %}<small>never</small>{% endif %}</td>
+            <td>{% if item.last_run %}{% if item.last_run.status == 'error' %}<span class="severity severity-error">error</span>{% else %}<strong>{{ item.last_run.row_count }}</strong>{% endif %}{% endif %}</td>
+            <td>{% if item.next_run_at %}{{ item.next_run_at | localdatetime }}{% else %}<small>not scheduled</small>{% endif %}</td>
+            <td><span class="health health-{{ item.health | replace(' ', '-') }}"{% if item.health_note %} title="{{ item.health_note }}"{% endif %}>{{ item.health }}</span></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% elif every %}
+<p>No check matches.</p>
+{% else %}
+<p>No checks yet. Any report becomes a check with <em>This is a check</em> on its page.</p>
+{% endif %}

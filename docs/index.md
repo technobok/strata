@@ -128,6 +128,29 @@ selected…**. The same page lists what goes, and the delete is refused, with no
 deleted, when any of them cannot go. Datamodules that depend on each other may be
 deleted together. You must own every one you tick.
 
+## The Reports, Datamodules and Checks pages
+
+**Reports** (the home page) lists every report you can open, **Datamodules** every
+datamodule you own, and **Checks** every check you can open. All three are tables
+that work the same way:
+
+- **Search** finds rows by any of their text, in any case: on Reports and Checks a
+  report's name, description, SQL, datamodule and tags; on Datamodules a path,
+  description, tags, build script and its reports. Every word of three or more
+  characters must be found. A match outside the name shows where it was found.
+- **Any tag** keeps the rows with that tag. Click a tag in the table for the same.
+- **A folder:** click a part of a datamodule's path (`finance` in
+  `finance/monthly`) to see only what is under it; **all folders** goes back.
+- **Sort** by clicking a column heading; click it again for the other direction.
+  ▲ or ▼ marks the sorted column. Rows without a value come last.
+- **Export xlsx** downloads the rows shown, in the order shown, as an Excel
+  workbook. It also has columns the table leaves out, such as each report's
+  description and address.
+
+Checks also filters by severity, and **Flagged only** shows the checks whose latest
+run found rows. Each search, filter and sort is part of the page's address, so a
+bookmark or a shared link opens the same list.
+
 ## Where the files are
 
 A datamodule's files are in its own folder under the data folder (`DATA_ROOT`):

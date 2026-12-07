@@ -52,6 +52,7 @@ from strata.services import (
     connection_service,
     datamodule_service,
     delete_service,
+    list_table,
     read_audit,
     report_service,
     script_template,
@@ -221,43 +222,66 @@ def _parse_args_form() -> tuple[list[dict], str | None]:
 
 @bp.route("/")
 @login_required
-def index() -> str:
+def index() -> str | Response:
     """The datamodules the user may edit (an admin: all of them), filtered by
     ``q`` (full-text search), ``tag`` and ``prefix`` (a folder: a path's first parts,
-    from its clickable segments). An HTMX request gets the list only."""
-    owned = [dm for dm in Datamodule.get_all() if access.can_own(dm)]
+    from its clickable segments), sorted by ``sort`` (services/list_table);
+    ``format=xlsx`` exports them. An HTMX request gets the list only."""
+    listing = list_table.list_state("datamodules.index", ("q", "tag", "prefix", "sort"))
     tags = Tag.by_datamodule()
-    tag = request.args.get("tag", "").strip()
-    prefix = request.args.get("prefix", "").strip()
-    q = request.args.get("q", "").strip()
+    tag, prefix, q = (listing.args.get(k, "") for k in ("tag", "prefix", "q"))
+    rows = [_DatamoduleRow(dm, tags.get(dm.id, [])) for dm in Datamodule.get_all()]
+    rows = [r for r in rows if access.can_own(r.dm)]
     if tag:
-        owned = [
-            dm for dm in owned if any(t.name.lower() == tag.lower() for t in tags.get(dm.id, []))
-        ]
+        rows = [r for r in rows if any(t.name.lower() == tag.lower() for t in r.tags)]
     if prefix:
-        owned = [dm for dm in owned if dm.path.casefold().startswith(prefix.casefold())]
-    hits: dict[int, search_index.Hit] = {}
+        rows = [r for r in rows if r.dm.path.casefold().startswith(prefix.casefold())]
     search_note = None
     if q:
         found = search_index.search(q)
         if found is None:
-            search_note = search_index.TOO_SHORT
+            search_note = search_index.TOO_SHORT  # and the list stays as it is
         else:
-            hits = found
-            owned = [dm for dm in owned if dm.id in hits]
+            rows = [_DatamoduleRow(r.dm, r.tags, found[r.dm.id]) for r in rows if r.dm.id in found]
+    sort = list_table.parse_sort(listing.args.get("sort"), _DATAMODULE_COLUMNS)
+    rows = list_table.sort_rows(rows, _DATAMODULE_COLUMNS, sort)
+    if list_table.wants_xlsx():
+        return list_table.export(_DATAMODULE_COLUMNS, rows, "datamodules.xlsx")
     context = {
-        "datamodules": owned,
-        "tags": tags,
-        "tag": tag,
-        "prefix": prefix,
-        "q": q,
-        "hits": hits,
+        "rows": rows,
+        "headings": list_table.headings(
+            _DATAMODULE_COLUMNS, sort, lambda value: listing.url(sort=value)
+        ),
         "search_note": search_note,
         "all_tags": sorted({t.name for ts in tags.values() for t in ts}, key=str.lower),
     }
-    if request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request"):
-        return render_template("datamodules/_list.html", **context)
-    return render_template("datamodules/index.html", **context)
+    if list_table.is_fragment():
+        return list_table.fragment("datamodules/_list.html", listing, **context)
+    return render_template("datamodules/index.html", listing=listing, **context)
+
+
+@dataclass(frozen=True)
+class _DatamoduleRow:
+    dm: Datamodule
+    tags: list[Tag]
+    hit: search_index.Hit | None = None
+
+
+_DATAMODULE_COLUMNS = [
+    list_table.Column("path", "Path", lambda r: r.dm.path),
+    list_table.Column("tags", "Tags", lambda r: ", ".join(t.name for t in r.tags)),
+    list_table.Column("description", "Description", lambda r: r.dm.description),
+    list_table.Column("status", "Status", lambda r: r.dm.build_status),
+    list_table.Column("ttl", "TTL (seconds)", lambda r: r.dm.ttl_seconds),
+    list_table.Column("modified", "Modified", lambda r: list_table.local_time(r.dm.modified_at)),
+    list_table.Column(
+        "address",
+        "Address",
+        lambda r: url_for("datamodules.edit", uuid=r.dm.uuid, _external=True),
+        shown=False,
+        sortable=False,
+    ),
+]
 
 
 @bp.route("/delete", methods=["POST"])

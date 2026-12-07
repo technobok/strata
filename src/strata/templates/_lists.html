@@ -1,0 +1,74 @@
+{# The list pages (Reports, Datamodules, Checks; services/list_table): one look and
+   one way of working. A filter form above the list swaps the list (htmx, 500 ms
+   after typing; a plain GET without JavaScript); headings sort; folder and tag
+   links filter; the bar exports what is shown. `listing` = the page's ListState. #}
+
+{# A heading: a sortable one links to its sort, ▲/▼ on the sorted one (app.css). #}
+{% macro heading(h, target) -%}
+{%- if h.url -%}
+<th class="sortable{% if h.state %} sort-{{ h.state }}{% endif %}"{% if h.state %} aria-sort="{{ 'ascending' if h.state == 'asc' else 'descending' }}"{% endif %}><a href="{{ h.url }}" hx-get="{{ h.url }}" hx-target="#{{ target }}" hx-push-url="true" title="Sort by {{ h.label }}">{{ h.label }}</a></th>
+{%- else -%}
+<th>{{ h.label }}</th>
+{%- endif -%}
+{%- endmacro %}
+
+{# The search box, the tag filter, the page's own filters (the call's body) and the
+   list's state (folder, sort), which a swapped list updates out of band. #}
+{% macro filter_form(listing, target, all_tags, placeholder) -%}
+<form id="list-filters" class="inline-form list-filters" method="get" action="{{ listing.base }}"
+      hx-get="{{ listing.base }}" hx-target="#{{ target }}" hx-push-url="true"
+      hx-trigger="input changed delay:500ms from:find input[name='q'], change, search, submit" hx-sync="this:replace">
+    <input type="search" name="q" value="{{ listing.args.get('q', '') }}" aria-label="Search" placeholder="{{ placeholder }}">
+    <select name="tag" aria-label="Tag">
+        <option value="">Any tag</option>
+        {% for name in all_tags %}<option value="{{ name }}"{% if name|lower == listing.args.get('tag', '')|lower %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% if caller is defined %}{{ caller() }}{% endif %}
+    {{ state(listing) }}
+    <button type="submit" class="outline">Search</button>
+</form>
+{%- endmacro %}
+
+{# What the filter form carries that its fields do not show: the folder and the sort. #}
+{% macro state(listing, oob=False) -%}
+<div id="list-state"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {%- for key in ('prefix', 'sort') %}{% if listing.args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ listing.args[key] }}">{% endif %}{% endfor -%}
+</div>
+{%- endmacro %}
+
+{# Above the table: the folder (when one is chosen), a search note, how many are
+   shown and the export of exactly those, in this order. The call's body adds
+   the page's own actions. #}
+{% macro bar(listing, target, count, note=none) -%}
+{% if listing.args.get('prefix') %}
+<p class="list-filters-note">In the folder <strong>{{ listing.args.prefix }}</strong> · <a href="{{ listing.url(prefix=none) }}" hx-get="{{ listing.url(prefix=none) }}" hx-target="#{{ target }}" hx-push-url="true">all folders</a></p>
+{% endif %}
+{% if note %}<p class="list-filters-note"><small>{{ note }}</small></p>{% endif %}
+<div class="actions list-bar">
+    <small>{{ count }} shown</small>
+    <a href="{{ listing.url(format='xlsx') }}" role="button" class="outline small" download
+       title="The rows shown, in this order, as an Excel workbook">Export xlsx</a>
+    {% if caller is defined %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{# A datamodule path: each folder filters the list to it; the last part links to
+   `href` (the datamodule, for its owners) or is plain text. #}
+{% macro path_links(listing, target, path, href=none) -%}
+{%- set parts = path.split('/') -%}
+{%- for part in parts[:-1] -%}
+{%- set folder = parts[:loop.index] | join('/') ~ '/' -%}
+<a class="folder" href="{{ listing.url(prefix=folder) }}" hx-get="{{ listing.url(prefix=folder) }}" hx-target="#{{ target }}" hx-push-url="true" title="Only {{ folder }}">{{ part }}</a>/
+{%- endfor -%}
+{%- if href %}<a href="{{ href }}">{{ parts[-1] }}</a>{% else %}{{ parts[-1] }}{% endif -%}
+{%- endmacro %}
+
+{# Tag badges, each filtering the list to its tag. #}
+{% macro tag_badges(listing, target, tags) -%}
+<span class="tag-list">{% for t in tags %}<a class="tag-badge" href="{{ listing.url(tag=t.name) }}" hx-get="{{ listing.url(tag=t.name) }}" hx-target="#{{ target }}" hx-push-url="true" style="background-color: {{ t.color }}" data-light="{{ t.is_light()|lower }}">{{ t.name }}</a>{% endfor %}</span>
+{%- endmacro %}
+
+{# Where a search matched, when not in the name (a snippet of a long field). #}
+{% macro found_line(found) -%}
+{% if found and found.snippet %}<br><small class="search-hit">{{ found.where }}: {{ found.snippet }}</small>{% endif %}
+{%- endmacro %}

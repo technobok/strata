@@ -52,7 +52,7 @@ def _match_expression(found: list[str]) -> str:
     return " AND ".join('"' + w.replace('"', '""') + '"' for w in found)
 
 
-def _snippet(text: str, found: list[str]) -> Markup | None:
+def snippet(text: str, found: list[str]) -> Markup | None:
     folded = text.casefold()
     starts = [i for w in found if (i := folded.find(w.casefold())) >= 0]
     if not starts:
@@ -91,9 +91,9 @@ def search(q: str) -> dict[int, Hit] | None:
     for row in rows:
         dm_id = int(row[0])  # type: ignore[arg-type]
         for (_column, label), text in zip(_COLUMNS, row[1:], strict=True):
-            snippet = _snippet(str(text or ""), found)
-            if snippet is not None:
-                hits[dm_id] = Hit(dm_id, label, snippet)
+            shown = snippet(str(text or ""), found)
+            if shown is not None:
+                hits[dm_id] = Hit(dm_id, label, shown)
                 break
         else:  # the index matched where casefold() finds nothing (some non-ASCII case)
             hits[dm_id] = Hit(dm_id, "", Markup(""))

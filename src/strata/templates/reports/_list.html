@@ -1,0 +1,30 @@
+{# The Reports list (home; lists: _lists.html): the page includes it, and a search,
+   tag, folder or sort swaps it (HTMX, with the filter form's state out of band). #}
+{% import "_lists.html" as lists %}
+{% if oob %}{{ lists.state(listing, oob=True) }}{% endif %}
+{{ lists.bar(listing, target, rows | length, search_note) }}
+{% if rows %}
+<table class="list-table report-list">
+    <thead>
+        <tr>{% for h in headings %}{{ lists.heading(h, target) }}{% endfor %}</tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <td>
+                <a href="{{ url_for('reports.serve', report_uuid=row.report.uuid, ext='html') }}">{{ row.report.name }}</a>
+                {% if row.check %}<span class="severity severity-{{ row.check.severity }}">{{ row.check.severity }}</span>{% endif %}
+                {% if row.dm.access_lock %}<span class="severity severity-error" title="It serves nothing until its owners fix who may read it">locked</span>{% endif %}
+                {{ lists.found_line(row.found) }}
+            </td>
+            <td class="dm-path">{{ lists.path_links(listing, target, row.dm.path, url_for('datamodules.edit', uuid=row.dm.uuid) if can_own(row.dm) else none) }}</td>
+            <td>{{ lists.tag_badges(listing, target, row.tags) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% elif every %}
+<p>None match.</p>
+{% else %}
+<p>There are no reports you can open yet. A datamodule's owners can add you to its viewers.</p>
+{% endif %}
