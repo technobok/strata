@@ -95,7 +95,7 @@ def keys() -> str:
 
 @bp.route("/reads")
 @admin_required
-def reads() -> str:
+def reads() -> str | Response:
     """The read audit: every read of every datamodule, newest first."""
 
     def url(csv: bool = False, **query: Any) -> str:

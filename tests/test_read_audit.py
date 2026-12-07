@@ -294,7 +294,7 @@ def test_the_admin_page_pages_by_older(
     monkeypatch.setattr(read_log, "PAGE_SIZE", 2)
     first = strata.client.get("/admin/reads?kind=page").get_data(as_text=True)
     assert _page_rows(first) == 2 and "region=East" in first and "region=North" not in first
-    older = re.search(r'href="([^"]*before=\d+[^"]*)">Older', first)
+    older = re.search(r'href="([^"]*before=\d+[^"]*)"[^>]*>Older', first)
     assert older and "kind=page" in older.group(1)
     second = strata.client.get(older.group(1).replace("&amp;", "&")).get_data(as_text=True)
     assert _page_rows(second) == 1 and "region=North" in second and "Newest" in second
@@ -390,3 +390,38 @@ def test_zero_keeps_every_row(strata: Strata, sales: tuple[str, str]) -> None:
     with strata.app.app_context():
         assert read_audit.prune() == 0
     assert len(_reads(strata)) == 1
+
+
+def test_the_reads_filters_and_pager_swap_the_list(
+    strata: Strata, sales: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S10i: over HTMX a filter change or the pager answers with the list, the Report
+    # choices, the CSV link and the problems out of band, and the list's own address.
+    import strata.models.read_log as read_log
+
+    dm, rpt = sales
+    for region in ("North", "South", "East"):
+        strata.client.get(f"/r/{rpt}.html?region={region}", headers=VIEWER)
+    monkeypatch.setattr(read_log, "PAGE_SIZE", 2)
+    page = strata.client.get("/admin/reads").get_data(as_text=True)
+    assert 'hx-get="/admin/reads" hx-target="#read-list"' in page
+    with strata.app.app_context():
+        from strata.models.datamodule import Datamodule
+
+        dm_row = Datamodule.get_by_uuid(dm)
+        assert dm_row is not None
+        dm_id = dm_row.id
+    resp = strata.client.get(
+        f"/admin/reads?dm={dm_id}&report=&user=&kind=page&from=&to=", headers={"HX-Request": "true"}
+    )
+    html = resp.get_data(as_text=True)
+    assert "<html" not in html
+    assert re.findall(r'<\w+ id="([\w-]+)"[^>]*hx-swap-oob="true"', html) == [
+        "read-report-filter",
+        "read-csv",
+        "read-problems",
+    ]
+    assert '<select name="report"' in html  # the chosen datamodule's reports
+    assert resp.headers["HX-Push-Url"] == f"/admin/reads?dm={dm_id}&kind=page"
+    older = re.search(r'hx-get="([^"]*before=\d+[^"]*)"', html)
+    assert older is not None and 'hx-target="#read-list"' in html

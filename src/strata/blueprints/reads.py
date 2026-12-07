@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from datetime import date
 from typing import Any
 
-from flask import Response, render_template, request, stream_with_context
+from flask import Response, make_response, render_template, request, stream_with_context
 
 from strata.models.api_key import ApiKey
 from strata.models.datamodule import Datamodule
@@ -66,7 +66,7 @@ def _who(row: ReadLog) -> str:
     return "anonymous"
 
 
-def render(fixed: Datamodule | None, url: Callable[..., str]) -> str:
+def render(fixed: Datamodule | None, url: Callable[..., str]) -> str | Response:
     """The page. ``url(**query)`` builds this page's own URL (or its CSV's, with
     ``csv=True``)."""
     filters, problems = parse_filter(fixed)
@@ -74,8 +74,12 @@ def render(fixed: Datamodule | None, url: Callable[..., str]) -> str:
     kept = [(k, v) for k, v in request.args.items(multi=True) if k in FILTER_KEYS and v]
     key = ApiKey.get_by_id(filters.api_key_id) if filters.api_key_id is not None else None
     dm_id = filters.datamodule_id
-    return render_template(
-        "reads/index.html",
+    swap = bool(request.headers.get("HX-Request")) and not request.headers.get(
+        "HX-History-Restore-Request"
+    )
+    html = render_template(
+        "reads/_list.html" if swap else "reads/index.html",
+        oob=swap,
         fixed=fixed,
         rows=[(row, _who(row)) for row in rows],
         filters=filters,
@@ -91,6 +95,14 @@ def render(fixed: Datamodule | None, url: Callable[..., str]) -> str:
         csv_url=url(csv=True, **_query(kept)),
         action=url(),
     )
+    if not swap:
+        return html
+    # A filter change or the pager (HTMX): the list, the rest out of band; the address
+    # bar gets the list's own address (the form sends its empty fields too).
+    resp = make_response(html)
+    before = request.args.get("before")
+    resp.headers["HX-Push-Url"] = url(**_query([*kept, *([("before", before)] if before else [])]))
+    return resp
 
 
 def _query(pairs: list[tuple[str, str]]) -> dict[str, Any]:

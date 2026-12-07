@@ -1,0 +1,34 @@
+{# The reads (the page includes it; a filter change or the pager swaps it over HTMX,
+   with the Report choices, the CSV link and the problems out of band). #}
+{% if oob %}{% include "reads/_report_filter.html" %}{% include "reads/_csv_link.html" %}{% include "reads/_problems.html" %}{% endif %}
+{% if key_filter is not none %}
+<p class="filter-chips"><a class="chip" href="{{ without_key }}" title="Show every key and person">key: {{ key.name if key else key_filter }}{% if key %} ({{ key.token_prefix }}…){% endif %} <span aria-hidden="true">&#x2715;</span></a></p>
+{% endif %}
+
+{% if rows %}
+<div class="table-scroll">
+<table class="reads">
+    <thead><tr><th>When</th><th>Who</th><th>Read</th><th>Rows</th><th>Status</th><th>From</th></tr></thead>
+    <tbody>
+        {% for row, who in rows %}
+        <tr{% if row.refused %} class="read-refused"{% endif %}>
+            <td>{{ row.at|localdatetime }}</td>
+            <td>{{ who }}</td>
+            <td><span class="read-kind">{{ row.kind }}</span>
+                {% if not fixed and row.datamodule_path %}{{ row.datamodule_path }}{% endif %}{% if row.report_name %}{% if not fixed and row.datamodule_path %}: {% endif %}{{ row.report_name }}{% endif %}{% if row.run_uuid %} · run <code>{{ row.run_uuid[:8] }}</code>{% endif %}{% if row.version_uuid and row.kind != 'run' and row.kind != 'run-data' %} · version <code>{{ row.version_uuid[:8] }}</code>{% endif %}
+                {% if row.format and row.format != 'html' or row.query %}<br><small>{% if row.format and row.format != 'html' %}{{ row.format }}{% endif %}{% if row.query %} <code>{{ row.query }}</code>{% endif %}</small>{% endif %}</td>
+            <td>{{ row.row_count if row.row_count is not none else '' }}{% if row.bytes_sent %}<br><small>{{ row.bytes_sent }} bytes</small>{% endif %}</td>
+            <td>{{ row.status }}{% if row.duration_ms is not none %}<br><small>{{ row.duration_ms|duration }}</small>{% endif %}{% if row.detail %}<br><small class="read-detail">{{ row.detail }}</small>{% endif %}</td>
+            <td><span title="{{ row.user_agent or '' }}">{{ row.remote_addr or '' }}</span></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+<nav class="pager">
+    {% if newest %}<a href="{{ newest }}" hx-get="{{ newest }}" hx-target="#read-list" hx-push-url="true">&lsaquo; Newest</a>{% endif %}
+    {% if older %}<a href="{{ older }}" hx-get="{{ older }}" hx-target="#read-list" hx-push-url="true">Older &rsaquo;</a>{% endif %}
+</nav>
+{% else %}
+<p>No reads{% if problems or filters.kind or filters.username or filters.refused or filters.since or filters.until or filters.report_id or key_filter is not none %} match this filter{% endif %}.</p>
+{% endif %}

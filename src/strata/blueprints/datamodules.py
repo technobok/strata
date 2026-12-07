@@ -1293,7 +1293,7 @@ def source_download(uuid: str, source_id: int) -> Response:
 
 @bp.route("/<uuid>/reads")
 @owner_required
-def reads(uuid: str) -> str:
+def reads(uuid: str) -> str | Response:
     """The read audit of this datamodule: who read its reports, runs, keys and files."""
     dm = Datamodule.get_by_uuid(uuid)
     if dm is None:

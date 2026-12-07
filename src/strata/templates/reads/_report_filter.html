@@ -1,0 +1,9 @@
+{# The Report filter: the chosen datamodule's reports (out of band when it changes). #}
+<span id="read-report-filter" class="read-report-filter"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {% if reports %}
+    <select name="report" aria-label="Report">
+        <option value="">every report</option>
+        {% for id, name in reports %}<option value="{{ id }}" {% if filters.report_id == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+</span>

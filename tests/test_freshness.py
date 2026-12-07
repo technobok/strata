@@ -118,7 +118,18 @@ def test_never_built_is_503_for_data_and_a_waiting_page_for_html(strata: Strata)
     assert resp.status_code == 503 and resp.headers["Retry-After"] == "30"
     page = strata.client.get(f"/r/{rpt}.html")
     assert page.status_code == 503
-    assert 'http-equiv="refresh"' in page.get_data(as_text=True)
+    html = page.get_data(as_text=True)
+    # S10i: an HTMX poll; the meta refresh only without JavaScript.
+    assert '<noscript><meta http-equiv="refresh" content="5"></noscript>' in html
+    assert f'hx-get="/r/{rpt}/building" hx-trigger="every 5s"' in html
+    assert strata.client.get(f"/r/{rpt}/building").status_code == 204  # still building
+    strata.set_access(dm_uuid, owners="tester", viewers="tester")
+    assert strata.client.get(f"/r/{rpt}/building", headers={"X-User": "nobody"}).status_code == 403
+    from strata.worker import Worker
+
+    Worker(strata.app, ["default"], 1).drain()
+    ready = strata.client.get(f"/r/{rpt}/building")
+    assert ready.status_code == 200 and ready.headers["HX-Refresh"] == "true"
 
 
 def _break_script(strata: Strata, dm_uuid: str) -> None:

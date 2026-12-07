@@ -3,7 +3,8 @@
 {% block title %}{{ report.name }} — Strata{% endblock %}
 
 {% block head %}
-{% if not served.failure and not served.nothing_to_build %}<meta http-equiv="refresh" content="5">{% endif %}
+{# Without JavaScript the page reloads itself; with it, an HTMX poll (below). #}
+{% if not served.failure and not served.nothing_to_build %}<noscript><meta http-equiv="refresh" content="5"></noscript>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -28,7 +29,8 @@
 </div>
 {% else %}
 <article class="freshness-banner">
-    This report's data is being built for the first time. This page refreshes every 5 seconds.
+    This report's data is being built for the first time. This page opens the report as soon as it is ready.
 </article>
+<div hx-get="{{ url_for('reports.building_status', report_uuid=report.uuid) }}" hx-trigger="every 5s" hx-swap="none"></div>
 {% endif %}
 {% endblock %}

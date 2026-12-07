@@ -1,0 +1,2 @@
+{# Why a filter value was not used (out of band when the filter changes). #}
+<div id="read-problems"{% if oob %} hx-swap-oob="true"{% endif %}>{% for problem in problems %}<article class="error-box">{{ problem }}</article>{% endfor %}</div>

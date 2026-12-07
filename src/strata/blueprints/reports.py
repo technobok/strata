@@ -579,6 +579,23 @@ def excel_replace(report_uuid: str) -> str | FlaskResponse:
     return _excel_box(report, dm, key, replaced=True)
 
 
+@bp.route("/r/<report_uuid>/building")
+@login_required
+def building_status(report_uuid: str) -> FlaskResponse:
+    """The "being built" page's poll (S10i, every 5 s over HTMX): 204 while the first
+    build is still going; HX-Refresh once the report can be served or the build
+    failed (the page then shows the data, or why not). Reads no data."""
+    resolved = report_service.resolve(report_uuid)
+    if resolved is None:
+        raise NotFound()
+    report, dm = resolved
+    if not access.can_view(dm):
+        forbid(NOT_A_VIEWER)
+    if dm.live_version_id is None and dm.build_status != "failed":
+        return FlaskResponse(status=204)
+    return FlaskResponse(status=200, headers={"HX-Refresh": "true"})
+
+
 @bp.route("/r/<report_uuid>/build", methods=["POST"])
 @login_required
 def build_now(report_uuid: str) -> WerkzeugResponse:
