@@ -8,12 +8,15 @@ adding a DriverSpec entry to DRIVERS.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import duckdb
 
 from strata.crypto import decrypt_text, encrypt_text
+
+log = logging.getLogger(__name__)
 
 
 def encrypt_params(params: dict) -> str:
@@ -51,20 +54,22 @@ class DriverSpec:
     extensions: list[str]
     # Per-driver "make this connection usable under <alias>" function: the
     # build script reads every connection by its local name. ATTACH-able drivers
-    # (sqlite, postgres) attach a database named <alias>; ODBC sets a session
-    # variable <alias> holding the odbc_connect() handle.
-    attach: Callable[[duckdb.DuckDBPyConnection, str, dict], None]
+    # (sqlite, postgres) attach a database named <alias> and return None (it closes
+    # with the DuckDB connection); ODBC sets a session variable <alias> holding the
+    # odbc_connect() handle and returns that handle, for close_odbc.
+    attach: Callable[[duckdb.DuckDBPyConnection, str, dict], int | None]
     # How a build script reads it, shown beside each binding ({name} = alias).
     usage: str
     probe_sql: str = "SELECT 1"
 
 
-def _sqlite_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> None:
+def _sqlite_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> int | None:
     path = str(params.get("path", "")).replace("'", "''")
     conn.execute(f"ATTACH '{path}' AS {alias} (TYPE sqlite)")
+    return None
 
 
-def _postgres_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> None:
+def _postgres_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> int | None:
     parts = [
         f"host={params['host']}",
         f"port={params.get('port', 5432)}",
@@ -74,6 +79,7 @@ def _postgres_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) 
     ]
     conn_str = " ".join(parts).replace("'", "''")
     conn.execute(f"ATTACH '{conn_str}' AS {alias} (TYPE postgres)")
+    return None
 
 
 # How build scripts read an ODBC connection: odbc('<local name>', '<query>').
@@ -96,9 +102,10 @@ def define_odbc_macro(conn: duckdb.DuckDBPyConnection) -> None:
     conn.execute(ODBC_MACRO)
 
 
-def _odbc_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> None:
+def _odbc_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> int:
     """Create a SET VARIABLE <alias> holding the odbc_connect() handle, and the
-    ``odbc(name, query)`` macro that reads it.
+    ``odbc(name, query)`` macro that reads it; return the handle, which the
+    caller must give to ``close_odbc`` once it is done with ``conn``.
 
     DuckDB's core odbc_scanner extension is a query-function extension, not a
     storage extension — there's no `ATTACH ... TYPE odbc_scanner`. Instead,
@@ -109,6 +116,36 @@ def _odbc_attach(conn: duckdb.DuckDBPyConnection, alias: str, params: dict) -> N
     cs = str(params["connection_string"]).replace("'", "''")
     conn.execute(f"SET VARIABLE {alias} = odbc_connect('{cs}')")
     define_odbc_macro(conn)
+    row = conn.execute(f"SELECT getvariable('{alias}')").fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def close_odbc(handles: Iterable[int]) -> None:
+    """Close ODBC connections opened by ``attach_into``; never raises.
+
+    odbc_scanner keeps every odbc_connect() connection in a process-wide registry
+    until odbc_close(): closing the DuckDB connection or database that opened it
+    does not close it (nor does process exit). Without this a long-lived process
+    (the worker, the web app's connection Test) keeps a socket per connection per
+    build, until it can open no more files (measured 2026-12-15: 2 descriptors per
+    connection, FreeTDS). Any DuckDB connection with the extension loaded reaches
+    the registry, so a fresh one closes them: the caller's own may be in an
+    aborted transaction, locked down or interrupted.
+    """
+    handles = list(handles)
+    if not handles:
+        return
+    try:
+        conn = duckdb.connect(":memory:")
+        try:
+            conn.execute("LOAD odbc_scanner")
+            for handle in handles:
+                conn.execute("SELECT odbc_close(?::BIGINT)", [handle])
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - must not mask the caller's outcome
+        log.warning("could not close ODBC connections %s: %s", handles, exc)
 
 
 DRIVERS: dict[str, DriverSpec] = {
@@ -182,17 +219,20 @@ def usage(driver: str, name: str) -> str:
     return spec.usage.format(name=name) if spec else name
 
 
-def attach_into(conn: duckdb.DuckDBPyConnection, alias: str, driver: str, params: dict) -> None:
+def attach_into(
+    conn: duckdb.DuckDBPyConnection, alias: str, driver: str, params: dict
+) -> int | None:
     """Load required extensions and bind the source under `alias` on conn.
 
-    For ATTACH-able drivers (sqlite, postgres) the alias is a DuckDB database.
-    For ODBC it is the name of a session variable holding the odbc_connect()
-    handle.
+    For ATTACH-able drivers (sqlite, postgres) the alias is a DuckDB database,
+    which closes with ``conn``: returns None. For ODBC it is the name of a
+    session variable holding the odbc_connect() handle: returns that handle,
+    which the caller must pass to ``close_odbc`` after closing ``conn``.
     """
     spec = DRIVERS[driver]
     for ext in spec.extensions:
         _install_load(conn, ext)
-    spec.attach(conn, alias, params)
+    return spec.attach(conn, alias, params)
 
 
 def test_connection(driver: str, params: dict) -> tuple[bool, str]:
@@ -200,13 +240,17 @@ def test_connection(driver: str, params: dict) -> tuple[bool, str]:
     if driver not in DRIVERS:
         return False, f"Unknown driver: {driver}"
     spec = DRIVERS[driver]
+    handles: list[int] = []
     try:
         conn = duckdb.connect(":memory:")
         try:
-            attach_into(conn, "probe", driver, params)
+            handle = attach_into(conn, "probe", driver, params)
+            if handle is not None:
+                handles.append(handle)
             conn.execute(spec.probe_sql).fetchall()
         finally:
             conn.close()
+            close_odbc(handles)
         return True, "OK"
     except Exception as exc:  # noqa: BLE001
         return False, str(exc)

@@ -15,11 +15,18 @@ from tests.conftest import Strata
 
 
 class _Recorder:
-    def __init__(self) -> None:
-        self.sql: list[str] = []
+    """Records each statement; every query answers ``(answer,)``."""
 
-    def execute(self, sql: str) -> None:
+    def __init__(self, answer: object = None) -> None:
+        self.sql: list[str] = []
+        self.answer = answer
+
+    def execute(self, sql: str) -> _Recorder:
         self.sql.append(sql)
+        return self
+
+    def fetchone(self) -> tuple[object]:
+        return (self.answer,)
 
 
 def _new_connection(
@@ -51,27 +58,121 @@ def _bind(strata: Strata, dm_uuid: str, connection: str, local_name: str) -> Non
     assert any("Bound connection" in msg for _cat, msg in strata.flashes())
 
 
-@pytest.fixture
-def odbc_without_a_server(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real odbc_scanner extension, but a handle that needs no SQL Server."""
+@dataclasses.dataclass
+class FakeOdbc:
+    """Handles the fake ODBC driver gave out, and the ones closed (in order)."""
 
-    def attach(conn: Any, alias: str, _params: dict) -> None:
-        conn.execute(f"SET VARIABLE {alias} = 42")
+    opened: list[int] = dataclasses.field(default_factory=list)
+    closed: list[int] = dataclasses.field(default_factory=list)
+
+
+@pytest.fixture
+def odbc_without_a_server(monkeypatch: pytest.MonkeyPatch) -> FakeOdbc:
+    """The real odbc_scanner extension, but handles that need no SQL Server: each
+    binding gets its own number, and ``close_odbc`` records what it is given."""
+    fake = FakeOdbc()
+
+    def attach(conn: Any, alias: str, _params: dict) -> int:
+        handle = 4200 + len(fake.opened)
+        conn.execute(f"SET VARIABLE {alias} = {handle}")
         connection_service.define_odbc_macro(conn)
+        fake.opened.append(handle)
+        return handle
 
     spec = connection_service.DRIVERS["odbc"]
     monkeypatch.setitem(
         connection_service.DRIVERS, "odbc", dataclasses.replace(spec, attach=attach)
     )
+    monkeypatch.setattr(connection_service, "close_odbc", lambda hs: fake.closed.extend(hs))
+    return fake
 
 
 def test_the_odbc_handle_is_the_local_name() -> None:
-    rec = _Recorder()
-    connection_service._odbc_attach(rec, "navi_brs", {"connection_string": "DSN=x;PWD=it's"})  # type: ignore[arg-type]
+    rec = _Recorder(answer=140234)
+    handle = connection_service._odbc_attach(
+        rec,  # type: ignore[arg-type]
+        "navi_brs",
+        {"connection_string": "DSN=x;PWD=it's"},
+    )
     assert rec.sql == [
         "SET VARIABLE navi_brs = odbc_connect('DSN=x;PWD=it''s')",
         connection_service.ODBC_MACRO,
+        "SELECT getvariable('navi_brs')",
     ]
+    assert handle == 140234  # for close_odbc
+
+
+# ---------------------------------------------------------------------------
+# odbc_scanner keeps each odbc_connect() connection open, process-wide, until
+# odbc_close(): closing DuckDB does not. The worker leaked a socket per binding per
+# build until it could open no files ("Too many open files", 2026-12-15).
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("script", "gate", "status"),
+    [
+        ("CREATE TABLE t AS SELECT 1 AS x", False, "ready"),
+        ("CREATE TABLE t AS SELECT 1 AS x; SELECT * FROM nowhere", False, "failed"),
+        ("CREATE TABLE t AS SELECT 1 AS x", True, "failed"),
+    ],
+    ids=["built", "script-error", "gate-fails"],
+)
+def test_a_build_closes_every_odbc_connection_it_opened(
+    strata: Strata, odbc_without_a_server: FakeOdbc, script: str, gate: bool, status: str
+) -> None:
+    _new_connection(strata, "coredb", "odbc", connection_string="DSN=coredb")
+    _new_connection(strata, "navi", "odbc", connection_string="DSN=navi")
+    dm_uuid = strata.new_datamodule(script=script)
+    if gate:
+        strata.new_report(dm_uuid, body="SELECT * FROM t", name="Any row", check="error", gate=True)
+    _bind(strata, dm_uuid, "coredb", "a")
+    _bind(strata, dm_uuid, "navi", "b")
+    strata.build(dm_uuid)
+    assert strata.datamodule(dm_uuid).build_status == status
+    assert len(odbc_without_a_server.opened) == 2
+    assert odbc_without_a_server.closed == odbc_without_a_server.opened
+
+
+def test_a_failed_attach_still_closes_the_connections_opened_before_it(
+    strata: Strata, odbc_without_a_server: FakeOdbc, tmp_path
+) -> None:
+    _new_connection(strata, "coredb", "odbc", connection_string="DSN=coredb")
+    _new_connection(strata, "gone", "sqlite", path=str(tmp_path / "missing" / "x.sqlite3"))
+    dm_uuid = strata.new_datamodule()
+    _bind(strata, dm_uuid, "coredb", "a")
+    _bind(strata, dm_uuid, "gone", "z")
+    strata.build(dm_uuid)
+    assert strata.datamodule(dm_uuid).build_status == "failed"
+    assert odbc_without_a_server.opened and (
+        odbc_without_a_server.closed == odbc_without_a_server.opened
+    )
+
+
+def test_a_connection_test_closes_its_odbc_connection(odbc_without_a_server: FakeOdbc) -> None:
+    ok, _message = connection_service.test_connection("odbc", {"connection_string": "DSN=x"})
+    assert ok
+    assert odbc_without_a_server.closed == odbc_without_a_server.opened == [4200]
+
+
+def test_closing_an_unknown_odbc_handle_is_harmless() -> None:
+    """The scanner's odbc_close ignores a handle it does not hold; close_odbc never
+    raises (it runs in the build's finally, after the build's own outcome)."""
+    connection_service.close_odbc([424242])
+    connection_service.close_odbc([])
+
+
+@pytest.mark.parametrize("word", datamodule_service.ODBC_LIFECYCLE_WORDS)
+def test_a_script_may_not_open_or_close_odbc_connections(strata: Strata, word: str) -> None:
+    scripts = {
+        "odbc_connect": "SET VARIABLE mine = odbc_connect('DSN=x')",
+        "odbc_close": "SELECT odbc_close(getvariable('navi'))",
+        "close_connection": "SELECT * FROM odbc_query(getvariable('navi'), 'SELECT 1', "
+        "close_connection = TRUE)",
+    }
+    dm_uuid = strata.new_datamodule(script=f"CREATE TABLE t AS SELECT 1 AS x; {scripts[word]}")
+    strata.build(dm_uuid)
+    assert strata.datamodule(dm_uuid).last_build_error == datamodule_service.ODBC_LIFECYCLE_REFUSED
 
 
 def test_the_odbc_macro_reads_decimals_as_text() -> None:
@@ -96,7 +197,7 @@ def test_the_page_shows_how_the_script_reads_each_binding(strata: Strata, tmp_pa
 
 
 def test_a_missing_odbc_handle_names_the_bound_ones(
-    strata: Strata, odbc_without_a_server: None
+    strata: Strata, odbc_without_a_server: FakeOdbc
 ) -> None:
     _new_connection(strata, "coredb", "odbc", connection_string="DSN=coredb")
     dm_uuid = strata.new_datamodule(
@@ -129,7 +230,7 @@ def test_odbc_with_no_odbc_binding_says_to_bind_one_and_not_to_install(
 
 
 def test_the_odbc_macro_stays_out_of_the_version_file(
-    strata: Strata, odbc_without_a_server: None
+    strata: Strata, odbc_without_a_server: FakeOdbc
 ) -> None:
     import duckdb
 

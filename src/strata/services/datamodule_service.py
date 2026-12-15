@@ -37,8 +37,7 @@ from strata.models.datamodule_connection import DatamoduleConnection
 from strata.models.datamodule_version import DatamoduleVersion
 from strata.models.dependency import Dependency
 from strata.models.source_file import SourceFile
-from strata.services import access, duck, script_template
-from strata.services.connection_service import attach_into
+from strata.services import access, connection_service, duck, script_template
 
 log = logging.getLogger(__name__)
 
@@ -529,6 +528,17 @@ ODBC_OPTIONS_REFUSED = (
     "with odbc('<local name>', '...'), which sets them (one combination of them returns "
     "wrong numbers without an error)."
 )
+# Strata opens each bound ODBC connection before the script and closes it after
+# (connection_service.close_odbc). A script that opened its own would leak it for
+# the life of the process; one that closed Strata's could let another build's new
+# connection reuse its handle (the scanner's handle is the connection's address),
+# which Strata's own close would then shut.
+ODBC_LIFECYCLE_WORDS = ("odbc_connect", "odbc_close", "close_connection")
+ODBC_LIFECYCLE_REFUSED = (
+    "A build script may not open or close ODBC connections (odbc_connect, odbc_close, "
+    "close_connection): Strata opens each bound connection before the script and closes "
+    "it after. Read one with odbc('<local name>', '...')."
+)
 ODBC_DECIMAL_HINT = (
     "odbc_query() cannot read a SQL Server decimal column through FreeTDS. Read the "
     "connection with odbc('<local name>', '...') instead: it reads decimals exactly."
@@ -651,16 +661,21 @@ def _build_leased(
         rendered = _render_sources(script, source_map)
         if "decimal_columns_" in rendered:
             raise RuntimeError(ODBC_OPTIONS_REFUSED)
+        if any(word in rendered for word in ODBC_LIFECYCLE_WORDS):
+            raise RuntimeError(ODBC_LIFECYCLE_REFUSED)
 
         tmp_file.unlink(missing_ok=True)
         conn = duckdb.connect(str(tmp_file))
         deadline = duck.Deadline(conn, duck.build_timeout_seconds())
+        odbc_handles: list[int] = []  # closed after conn, whatever happens
         try:
             duck.apply_build_limits(conn)
             for local_name, dep_path in dep_attachments:
                 conn.execute(f"ATTACH '{dep_path}' AS {local_name} (READ_ONLY)")
             for local_name, crow in conn_attachments:
-                attach_into(conn, local_name, crow.driver, crow.params)
+                handle = connection_service.attach_into(conn, local_name, crow.driver, crow.params)
+                if handle is not None:
+                    odbc_handles.append(handle)
             # Trusted setup is done: from here the author's script can only
             # read this datamodule's sources/ and write its tmp/ (services/duck).
             duck.lock_down_build(conn, base)
@@ -683,6 +698,7 @@ def _build_leased(
         finally:
             deadline.cancel()
             conn.close()
+            connection_service.close_odbc(odbc_handles)
         os.rename(tmp_file, final_file)
     except Exception as exc:
         duration_ms = int((time.monotonic() - start) * 1000)

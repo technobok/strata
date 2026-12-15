@@ -120,7 +120,10 @@ build, and reports never read connections (they read the built data):
     script may not set its `decimal_columns_*` options (one combination returns wrong
     numbers without an error).
 
-  The handle itself is the variable `getvariable('<local name>')`.
+  The handle itself is the variable `getvariable('<local name>')`. Strata opens each
+  bound connection just before the script runs and closes it when the build ends, so
+  a script may not open or close one itself (`odbc_connect`, `odbc_close`, or
+  `odbc_query`'s `close_connection` option).
 
 Credentials are stored encrypted. The build script never sees them.
 
